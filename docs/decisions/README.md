@@ -43,6 +43,7 @@ Chaque choix structurant du projet est consigné ici **au moment où il est pris
 | [0029](0029-seance-a-pre-annotee.md) | 2026-11-19 | Séance A pré-annotée par un modèle puis corrigée ; 3 découpes comptées sans aide servent de contrôle | Acceptée |
 | [0030](0030-zones-par-piste.md) | 2026-12-03 | Zones de comptage redessinées par piste : 33 zones nommées, la plus petite gagne sur les chevauchements | Acceptée (ordre et image unique proposés par l'agent) |
 | [0031](0031-une-seule-classe-personne.md) | 2026-12-03 | Skieur, snowboardeur et piéton fusionnés en `personne` ; S6 supprimé | Acceptée |
+| [0032](0032-point-au-milieu-du-corps.md) | 2026-12-03 | Le point se pose au milieu du corps ; la zone se décide aux pieds | Acceptée |
 | [0028](0028-chacun-sa-branche-puis-branches-de-feature.md) | 2026-11-18 | Chacun sa branche (`Romuald`, `Olivier`) pendant le développement, branches de feature ensuite ; corrige 0017 | Acceptée |
 
 ## Modèle

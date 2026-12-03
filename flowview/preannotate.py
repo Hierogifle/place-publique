@@ -2,14 +2,15 @@
 
 The pre-annotation model must be stronger than, and different from, the model under evaluation:
 a large detector, high resolution, overlapping tiles, low confidence threshold (deleting a wrong
-proposal is cheaper than spotting a missed person). Each detection becomes a point at the feet
-(bottom-centre of the box), labelled with our classes (ADR 0031: one class for all people):
+proposal is cheaper than spotting a missed person). Each detection becomes a point in the middle of
+the body (centre of the box, where an annotator naturally clicks, ADR 0032); the feet (bottom-centre)
+and the box are kept, because the zone of an object is decided by its feet. Classes (ADR 0031):
 
     person             -> personne        car   -> voiture
     dog / cat / horse  -> animal          truck -> camion
     (engin_neige: no COCO class)          bus   -> bus
 
-Points that fall in the greyed-out part of a crop (outside the zone) are dropped.
+Detections whose feet fall in the greyed-out part of the image (outside every zone) are dropped.
 
 Usage:
     python -m flowview.preannotate data/reference/sessions/A_zones out.json --weights yolo26x.pt
@@ -76,6 +77,13 @@ def classify_people(dets: list[dict]) -> list[dict]:
     return out
 
 
+def body_and_feet(box: list[float], height: int) -> tuple[tuple[float, float], tuple[float, float]]:
+    """Point in the middle of the body (box centre) and point at the feet (bottom-centre, inside the image)."""
+    x0, y0, x1, y1 = box
+    cx = (x0 + x1) / 2
+    return (cx, (y0 + y1) / 2), (cx, min(y1, height - 1))
+
+
 def is_grey(img, x: float, y: float, tol: int = 6) -> bool:
     px = img.getpixel((min(int(x), img.width - 1), min(int(y), img.height - 1)))
     return all(abs(c - g) <= tol for c, g in zip(px[:3], GREY))
@@ -99,10 +107,11 @@ def run(paths: list[Path], weights: str, tile: int, overlap: float, conf: float,
                 dets.append({"cls": int(k), "conf": float(c), "box": [b[0] + x0, b[1] + y0, b[2] + x0, b[3] + y0]})
         points = []
         for d in classify_people(nms(dets)):
-            x0, y0, x1, y1 = d["box"]
-            fx, fy = (x0 + x1) / 2, min(y1, img.height - 1)
+            (cx, cy), (fx, fy) = body_and_feet(d["box"], img.height)
             if not is_grey(img, fx, fy):
-                points.append({"label": d["label"], "x": round(fx, 1), "y": round(fy, 1), "conf": round(d["conf"], 3)})
+                points.append({"label": d["label"], "x": round(cx, 1), "y": round(cy, 1),
+                               "foot_x": round(fx, 1), "foot_y": round(fy, 1),
+                               "box": [round(v, 1) for v in d["box"]], "conf": round(d["conf"], 3)})
         result["images"][path.name] = points
         print(f"[{i}/{len(paths)}] {path.name}: {len(points)} points", flush=True)
     return result

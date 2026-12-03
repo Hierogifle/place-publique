@@ -185,3 +185,9 @@ Une pré-annotation de la séance A a été envisagée, puis abandonnée avant d
 - **Dans CVAT :** 1 317 points relabellisés `personne` dans les tâches 1, 3 et 4, sans perte (2 118 points dans la tâche 4 avant et après) ; étiquettes `snowboardeur` et `pieton` supprimées.
 - **Seuils :** S6 supprimé, S1 à S5 et S7 inchangés. Le changement précède toute mesure de la baseline.
 
+### 2026-12-03 · Première image corrigée (ARC-08)
+- **Corrections de Romuald :** 52 points du modèle supprimés sur 192 (27 %), 11 personnes ajoutées.
+- **Analyse des 52 suppressions :** 50 sont de **vraies personnes déjà pointées par Romuald**. Son point est sur le corps, celui du modèle aux pieds, entre 13 et 130 px plus bas. Ce sont donc des doublons : l'appariement à 80 px (agent) n'a pas suffi dans la foule. Seuls 2 points étaient de fausses détections.
+- **Pourquoi le modèle « pointe les skis » :** le modèle détecte bien des personnes (classe COCO `person`). L'agent a placé le point en bas du cadre, au sol, pour décider de la zone, et sur un skieur ce point tombe sur les skis. Ce placement surprend à la correction et favorise les doublons.
+- **Lecture :** sur cette image, le modèle se trompe peu (2 fausses détections, 11 oublis dans une foule de plus de 400 personnes). Le problème vient du placement du point, pas de la détection.- **Décision de Romuald** (→ [0032](decisions/0032-point-au-milieu-du-corps.md)) : le point se pose au milieu du corps. Le modèle est relancé en gardant le cadre, et la zone est décidée par les pieds. Les 22 images non corrigées et ARC-03 sont pré-annotées à nouveau, ARC-08 ne change pas.
+

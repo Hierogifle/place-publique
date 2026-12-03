@@ -31,3 +31,9 @@ def test_boxes_cut_by_an_inner_tile_edge_are_dropped():
     assert not pa.cut_by_tile([100, 100, 140, 200], inner, size)
     first = (0, 0, 1280, 1000)            # left edge is the image border
     assert not pa.cut_by_tile([0, 100, 40, 200], first, size)
+
+
+def test_point_in_the_body_and_feet_on_the_ground():
+    body, feet = pa.body_and_feet([100, 200, 120, 260], height=1000)
+    assert body == (110, 230) and feet == (110, 260)
+    assert pa.body_and_feet([0, 950, 10, 1010], height=1000)[1] == (5, 999)   # feet kept inside the image

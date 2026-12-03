@@ -112,4 +112,5 @@ L'image témoin du 14/02/2026 à 12 h 05 (hors jeu de référence, fiche 0023) s
 - **On corrige une image entière par photo**, grisée hors des zones (`data/reference/sessions/A_pistes/`). On ne choisit pas la zone d'un point : le code la calcule à partir de sa position (point aux pieds).
 - **Un point dans deux zones** va à la plus petite (exemple : un lugeur sur la piste de luge, tracée sur une piste de ski).
 - La règle du 19/11 reste valable : **toute personne dans une zone compte, même lointaine.**
+- **Où poser le point (03/12/2026, fiche [0032](decisions/0032-point-au-milieu-du-corps.md)) : au milieu du corps** de la personne, comme les points proposés par le modèle. La zone est calculée à partir des pieds, par le code.
 
