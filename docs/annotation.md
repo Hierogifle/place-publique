@@ -25,7 +25,9 @@ docker exec -it cvat_server bash -ic "python3 ~/manage.py createsuperuser"
 
 > Validé par Romuald le 18/11/2026. Ces règles s'appliquent **à l'identique** au comptage sans aide et à la correction après pré-annotation.
 
-### 2.1 Les 8 classes et leurs attributs
+### 2.1 Les classes et leurs attributs
+*Mise à jour du 03/12/2026 (fiche [0031](decisions/0031-une-seule-classe-personne.md)) : **une seule classe pour les humains, `personne`**. Les tableaux `skieur` / `snowboardeur` / `pieton` et l'attribut `tenue` ci-dessous ne s'appliquent plus.*
+
 *Mise à jour du 18/11/2026 (fiche [0027](decisions/0027-huit-classes-et-seuils-par-classe.md)) : 8 classes au lieu de `person` seule. Étiquettes à coller dans CVAT : `configs/cvat_labels.json`.*
 
 **Personnes : la classe dit ce que fait la personne, pas ce qu'elle porte.**
@@ -47,7 +49,7 @@ docker exec -it cvat_server bash -ic "python3 ~/manage.py createsuperuser"
 | `voiture` | Voiture de tourisme | `incertain` |
 | `camion` | Utilitaire, camionnette, camion | `incertain` |
 | `bus` | Navette, car, bus | `incertain` |
-| `engin_neige` | Dameuse, motoneige, quad | `type` (dameuse, motoneige, quad, autre) et `incertain`. **Son conducteur visible est annoté en plus**, comme `pieton` |
+| `engin_neige` | Dameuse, motoneige, quad | `type` (dameuse, motoneige, quad, autre) et `incertain`. **Son conducteur visible est annoté en plus**, comme `personne` |
 | `animal` | Chien surtout | `incertain` |
 
 **Ce qu'on n'annote jamais :** reflets dans une vitre, affiches, statues, mannequins, ombres. Pas d'âge, pas de genre, aucune caractéristique de la personne au-delà de son activité et de sa tenue.
@@ -87,3 +89,28 @@ L'image témoin du 14/02/2026 à 12 h 05 (hors jeu de référence, fiche 0023) s
 5. **Aucune pré-annotation** dans cette tâche. Ne pas ouvrir la tâche pré-annotée sur ces images avant le lendemain.
 6. **Noter le temps passé** par image (approximatif). Il servira à estimer la durée des séances suivantes.
 7. **À la fin :** Actions → Exporter les annotations → **COCO 1.0**, dans `data/reference/annotations/A_aveugle/`.
+
+## 4. Séance A révisée : zones et points (19/11/2026)
+*Fiche [0028](decisions/0028-zones-de-comptage-et-points.md).*
+
+**Pourquoi :** la première image a demandé 69 cadres. Au même rythme, la séance prendrait 8 à 12 heures.
+
+**Ce qui change :**
+- **On ne compte que dans les zones** dessinées par Romuald (`configs/zones_lesarcs.json`).
+- **Un point par objet** au lieu d'un cadre : outil **Points** dans CVAT. Le point se place **aux pieds** de la personne (ou au bas de l'objet). Mêmes classes et mêmes attributs qu'avant.
+- **Images :** des découpes par zone, avec l'extérieur grisé, dans `data/reference/sessions/A_zones/` : 45 découpes pour les 23 images restantes. ARC-03 est déjà fait : ses 69 cadres sont recomptés par zone (58 dans ARC-Z1, 9 dans ARC-Z3, 2 hors zone).
+- **Étiquettes d'image :** `meteo` et `lieu` sur chaque découpe ; `inexploitable` si besoin.
+
+**Dans CVAT :** projet `FlowView - référence` → nouvelle tâche `A - zones (points)`, avec les 45 découpes, **qualité 100**. On n'ajoute plus rien à la tâche « A - sans aide (24) », qui garde ARC-03.
+
+**Règle précisée le 19/11/2026 (Romuald) :** **toute personne dans la zone compte, même lointaine et minuscule.** Exemple : la file de skieurs sur la traversée en haut d'ARC-08 Z2, que le modèle a trouvée et que le comptage à la main avait laissée de côté. Pendant la correction, on balaie aussi l'horizon de la zone.
+
+## 5. Zones v2 par piste (03/12/2026)
+*Fiche [0030](decisions/0030-zones-par-piste.md).*
+
+- **33 zones** (`configs/zones_lesarcs.json`, version 2), dessinées par Romuald et nommées dans l'attribut `nom` de la tâche CVAT « Zones ».
+- **On corrige une image entière par photo**, grisée hors des zones (`data/reference/sessions/A_pistes/`). On ne choisit pas la zone d'un point : le code la calcule à partir de sa position (point aux pieds).
+- **Un point dans deux zones** va à la plus petite (exemple : un lugeur sur la piste de luge, tracée sur une piste de ski).
+- La règle du 19/11 reste valable : **toute personne dans une zone compte, même lointaine.**
+- **Où poser le point (03/12/2026, fiche [0032](decisions/0032-point-au-milieu-du-corps.md)) : au milieu du corps** de la personne, comme les points proposés par le modèle. La zone est calculée à partir des pieds, par le code.
+

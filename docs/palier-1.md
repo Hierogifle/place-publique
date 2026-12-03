@@ -144,3 +144,50 @@ Romuald veut plus d'images, pré-annotées par un modèle et corrigées par lui 
 - **Décision** (→ [0027](decisions/0027-huit-classes-et-seuils-par-classe.md)) : skieur, snowboardeur, piéton, voiture, camion, bus, engin de neige, animal. Attributs `tenue`, `sur_remontee`, `incertain`, `type` (engins) ; étiquettes d'image `meteo`, `lieu`, `inexploitable`. Pas de classe d'âge ni de genre.
 - **Seuils S6 et S7 ajoutés** ([evaluation.md](evaluation.md) § 3 bis). Ils sont validés et commités **avant tout lancement de modèle**, comme S1 à S5.
 - **Séance A :** si le projet CVAT a été créé avec l'ancien label, remplacer son contenu par `configs/cvat_labels.json` avant d'annoter.
+
+### 2026-11-18 · Séance A, tâche CVAT vérifiée
+Projet « FlowView - référence » : 8 classes, attributs et 3 étiquettes d'image conformes à `configs/cvat_labels.json`. Tâche « A - sans aide (24) » : les 24 images de `blind_set.csv`, en pleine résolution (Arcabulle 18 543 × 3 953), qualité 100, un seul job, aucune annotation. Le comptage sans aide peut commencer.
+
+### 2026-11-19 · Séance A : zones et points (avant tout modèle)
+- **Constat :** 69 cadres pour la première image (ARC-03), soit 8 à 12 heures pour la séance au même rythme.
+- **Décision** (→ [0028](decisions/0028-zones-de-comptage-et-points.md)) : on compte dans des **zones dessinées par Romuald** dans CVAT (Arcabulle 3 zones, Grizzly 2, Mont-Blanc 1, soit 39 à 58 % de l'image), par **points**. Arrivée et télésiège sont regroupés : sur un instantané, des sièges vides peuvent précéder des sièges pleins hors champ.
+- **Alignement des panoramas :** décalage nul sur 64 images d'Arcabulle ; vérifié à l'œil sur Mont-Blanc et Grizzly. Les zones fixes sont donc valides toute la saison.
+- **Outil :** `flowview.zones` (test d'appartenance à une zone, découpes à l'extérieur grisé), 15 tests au total.
+- **ARC-03 recompté par zone :** 58 dans ARC-Z1, 9 dans ARC-Z3, 2 hors zone. 45 découpes prêtes pour les 23 autres images.
+- **Pour plus tard, mode direct :** idée I-09, un chronomètre sur le cycle des livecams pour savoir quelle zone est filmée.
+
+### 2026-11-19 · Séance A : Romuald annote lui-même, sans aide
+Une pré-annotation de la séance A a été envisagée, puis abandonnée avant de tourner. **Romuald compte les 24 images lui-même, sans aide** : ARC-03 est déjà fait en cadres, et les 23 autres se font par points dans les zones (tâche « A - zones (points) », 45 découpes). Le protocole des fiches 0025 et 0028 est donc inchangé, et le biais d'ancrage sera bien mesuré. Le module `flowview.preannotate` (tuiles, classes selon le matériel, points aux pieds, 3 tests) est gardé pour la correction des 270 images, après la séance A.
+
+### 2026-11-19 · Séance A : premier contrôle et zones à redessiner par piste
+- **Pré-annotation** (YOLO26x par tuiles sur GPU, après correction des doublons au bord des tuiles) : 1 822 points sur les 45 découpes.
+- **Contrôle sur les découpes comptées à la main :**
+  - ARC-08 Z1 : 209 points proposés pour **241** comptés. Le modèle sous-compte la foule dense près de la gare.
+  - ARC-08 Z2 : 92 proposés pour **21** comptés. L'écart vient d'une file de skieurs lointains sur la traversée : **ce sont de vraies personnes**, le modèle avait raison.
+- **Règle précisée par Romuald :** toute personne dans la zone compte, même lointaine.
+- **Zones à redessiner par piste** (décision de Romuald) : il y a plusieurs pistes et lieux différents dans une même zone actuelle. Les zones v1 sont gardées (`data/reference/sessions/zones_lesarcs_v1.json`, et dans l'historique Git).
+- **Les 262 points comptés à la main sur ARC-08** sont mis à l'abri en coordonnées de l'image entière (`data/reference/sessions/hand_ARC-08_full_coords.json`), pour être rattachés aux nouvelles zones.
+
+### 2026-12-03 · Séance A : zones v2 par piste
+- **Zones redessinées par Romuald** (→ [0030](decisions/0030-zones-par-piste.md)) : 16 sur Arcabulle, 16 sur Grizzly (dont 4 ajoutées après coup), Mont-Blanc à peine retouché. Zones fines et complexes, pour mesurer jusqu'où le comptage peut être précis. Nommées et numérotées de gauche à droite, dans `configs/zones_lesarcs.json` (v2) et dans CVAT.
+- **Chevauchements mesurés :** deux sont réels : la piste de luge tracée sur la piste devant la terrasse (57 % de la luge) et le téléski lointain de Grizzly recouvert par la piste devant le départ (55 %). Les autres sont des bords qui se touchent. Règle proposée : zones listées de la plus petite à la plus grande, la plus précise gagne.
+- **Images de la séance :** une image entière par photo, grisée hors des zones (`data/reference/sessions/A_pistes/`, 24 images), au lieu de découpes. La zone de chaque point est calculée par le code. `flowview.zones` : 21 tests au total.
+- **Pré-annotation v2** (YOLO26x, tuiles de 1280 px, confiance 0,20) : 2 039 points sur les 24 images.
+  - Classes proposées : 1 278 piétons, 682 skieurs, 74 snowboardeurs, et 5 véhicules ou animaux.
+  - Le modèle voit rarement les skis des silhouettes lointaines : la classe sera la correction la plus fréquente.
+- **Tâche CVAT « A - pistes (points) »** (tâche 4) :
+  - 2 118 points ; les comptes à la main sont marqués `manual` (331 : ARC-03, 69 cadres ramenés aux pieds ; ARC-08, 262 points), ceux du modèle `auto` (1 787) ;
+  - les 23 étiquettes météo sont reprises de la tâche des découpes ;
+  - sur ARC-03 et ARC-08, chaque point à la main absorbe au plus un point du modèle à moins de 80 px (appariement un pour un). Avec un seuil de 30 px, trop de doublons passaient : le point à la main et le point aux pieds du modèle ne tombent pas au même endroit de la silhouette.
+
+### 2026-12-03 · Une seule classe pour les humains
+- **Décision de Romuald** (→ [0031](decisions/0031-une-seule-classe-personne.md)) : `skieur`, `snowboardeur` et `pieton` deviennent `personne`. Corriger la classe de chaque silhouette coûtait trop, pour un chiffre qui ne décide de rien (le total décide).
+- **Dans CVAT :** 1 317 points relabellisés `personne` dans les tâches 1, 3 et 4, sans perte (2 118 points dans la tâche 4 avant et après) ; étiquettes `snowboardeur` et `pieton` supprimées.
+- **Seuils :** S6 supprimé, S1 à S5 et S7 inchangés. Le changement précède toute mesure de la baseline.
+
+### 2026-12-03 · Première image corrigée (ARC-08)
+- **Corrections de Romuald :** 52 points du modèle supprimés sur 192 (27 %), 11 personnes ajoutées.
+- **Analyse des 52 suppressions :** 50 sont de **vraies personnes déjà pointées par Romuald**. Son point est sur le corps, celui du modèle aux pieds, entre 13 et 130 px plus bas. Ce sont donc des doublons : l'appariement à 80 px (agent) n'a pas suffi dans la foule. Seuls 2 points étaient de fausses détections.
+- **Pourquoi le modèle « pointe les skis » :** le modèle détecte bien des personnes (classe COCO `person`). L'agent a placé le point en bas du cadre, au sol, pour décider de la zone, et sur un skieur ce point tombe sur les skis. Ce placement surprend à la correction et favorise les doublons.
+- **Lecture :** sur cette image, le modèle se trompe peu (2 fausses détections, 11 oublis dans une foule de plus de 400 personnes). Le problème vient du placement du point, pas de la détection.- **Décision de Romuald** (→ [0032](decisions/0032-point-au-milieu-du-corps.md)) : le point se pose au milieu du corps. Le modèle est relancé en gardant le cadre, et la zone est décidée par les pieds. Les 22 images non corrigées et ARC-03 sont pré-annotées à nouveau, ARC-08 ne change pas.
+

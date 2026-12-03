@@ -1,7 +1,7 @@
 [
   {
-    "name": "skieur",
-    "type": "rectangle",
+    "name": "personne",
+    "type": "any",
     "color": "#1f3140",
     "attributes": [
       {
@@ -21,92 +21,12 @@
         "values": [
           "false"
         ]
-      },
-      {
-        "name": "tenue",
-        "mutable": false,
-        "input_type": "select",
-        "default_value": "ski",
-        "values": [
-          "ski",
-          "ville"
-        ]
-      }
-    ]
-  },
-  {
-    "name": "snowboardeur",
-    "type": "rectangle",
-    "color": "#4b6273",
-    "attributes": [
-      {
-        "name": "incertain",
-        "mutable": false,
-        "input_type": "checkbox",
-        "default_value": "false",
-        "values": [
-          "false"
-        ]
-      },
-      {
-        "name": "sur_remontee",
-        "mutable": false,
-        "input_type": "checkbox",
-        "default_value": "false",
-        "values": [
-          "false"
-        ]
-      },
-      {
-        "name": "tenue",
-        "mutable": false,
-        "input_type": "select",
-        "default_value": "ski",
-        "values": [
-          "ski",
-          "ville"
-        ]
-      }
-    ]
-  },
-  {
-    "name": "pieton",
-    "type": "rectangle",
-    "color": "#8a6d3b",
-    "attributes": [
-      {
-        "name": "incertain",
-        "mutable": false,
-        "input_type": "checkbox",
-        "default_value": "false",
-        "values": [
-          "false"
-        ]
-      },
-      {
-        "name": "sur_remontee",
-        "mutable": false,
-        "input_type": "checkbox",
-        "default_value": "false",
-        "values": [
-          "false"
-        ]
-      },
-      {
-        "name": "tenue",
-        "mutable": false,
-        "input_type": "select",
-        "default_value": "ski",
-        "values": [
-          "ski",
-          "ville"
-        ]
       }
     ]
   },
   {
     "name": "voiture",
-    "type": "rectangle",
+    "type": "any",
     "color": "#5b8c5a",
     "attributes": [
       {
@@ -122,7 +42,7 @@
   },
   {
     "name": "camion",
-    "type": "rectangle",
+    "type": "any",
     "color": "#3f6e3e",
     "attributes": [
       {
@@ -138,7 +58,7 @@
   },
   {
     "name": "bus",
-    "type": "rectangle",
+    "type": "any",
     "color": "#2c4f2b",
     "attributes": [
       {
@@ -154,7 +74,7 @@
   },
   {
     "name": "engin_neige",
-    "type": "rectangle",
+    "type": "any",
     "color": "#b07d2b",
     "attributes": [
       {
@@ -182,7 +102,7 @@
   },
   {
     "name": "animal",
-    "type": "rectangle",
+    "type": "any",
     "color": "#7a4f8a",
     "attributes": [
       {

@@ -1,7 +1,7 @@
 # 0025 — Jeu de 3 × 80 images plus un contrôle ; vérité terrain pré-annotée puis corrigée dans CVAT
 
 - **Date :** 2026-11-18
-- **Statut :** Acceptée
+- **Statut :** Acceptée ; point 4 (24 images comptées sans aide) modifié par [0029](0029-seance-a-pre-annotee.md)
 - **Décideurs :** Romuald
 - **Modifie :** [0023](0023-tirage-stratifie-du-jeu-de-reference.md) (quotas par caméra)
 
