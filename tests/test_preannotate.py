@@ -16,10 +16,18 @@ def test_nms_merges_duplicates_from_overlapping_tiles():
     assert pa.nms([a, b, c]) == [a, c]
 
 
-def test_people_are_qualified_by_their_equipment():
+def test_every_person_is_one_class():
     person = {"cls": pa.PERSON, "conf": 0.8, "box": [100, 100, 120, 160]}
-    skis = {"cls": pa.SKIS, "conf": 0.5, "box": [95, 150, 125, 165]}
-    lone = {"cls": pa.PERSON, "conf": 0.8, "box": [300, 100, 320, 160]}
+    other = {"cls": 99, "conf": 0.5, "box": [95, 150, 125, 165]}    # not a class we count
     car = {"cls": 2, "conf": 0.7, "box": [500, 100, 560, 140]}
-    labels = [d["label"] for d in pa.classify_people([person, skis, lone, car])]
-    assert labels == ["skieur", "pieton", "voiture"]
+    labels = [d["label"] for d in pa.classify_people([person, other, car])]
+    assert labels == ["personne", "voiture"]
+
+
+def test_boxes_cut_by_an_inner_tile_edge_are_dropped():
+    size = (3000, 1000)
+    inner = (960, 0, 2240, 1000)          # a middle tile: left and right edges are inner edges
+    assert pa.cut_by_tile([0, 100, 40, 200], inner, size)          # touches the inner left edge
+    assert not pa.cut_by_tile([100, 100, 140, 200], inner, size)
+    first = (0, 0, 1280, 1000)            # left edge is the image border
+    assert not pa.cut_by_tile([0, 100, 40, 200], first, size)

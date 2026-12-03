@@ -33,6 +33,21 @@ def test_crop_greys_outside_the_zone():
     assert out.getpixel((58, 58)) == zones.GREY        # outside
 
 
+def test_mask_keeps_every_zone_and_greys_the_rest():
+    img = Image.new("RGB", (100, 50), (0, 0, 255))
+    out = zones.mask_outside(img, [[(0, 0), (20, 0), (20, 20), (0, 20)], [(60, 10), (90, 10), (90, 40), (60, 40)]])
+    assert out.size == img.size
+    assert out.getpixel((5, 5)) == (0, 0, 255)
+    assert out.getpixel((70, 20)) == (0, 0, 255)
+    assert out.getpixel((40, 40)) == zones.GREY
+
+
+def test_zones_are_listed_smallest_first():
+    for cam in CAMS.values():
+        areas = [z["area_px"] for z in cam["zones"] if "area_px" in z]
+        assert areas == sorted(areas)
+
+
 def test_config_has_the_three_reference_cameras():
     assert set(CAMS) == {"arcabulle", "grizzly", "mont-blanc"}
     assert all(len(z["polygon"]) >= 3 for c in CAMS.values() for z in c["zones"])

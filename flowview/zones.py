@@ -1,8 +1,9 @@
-"""Counting zones: polygons drawn per camera, point-in-zone tests and zone crops.
+"""Counting zones: polygons drawn per camera, point-in-zone tests, masked images and zone crops.
 
 A zone is where the operator takes a decision (a station, a queue, a terrace). Counts are made
 inside zones only (ADR 0028). Polygons are stored in pixels of the reference panorama size and
-scaled if an image has another size. A point that falls in two zones belongs to the first one.
+scaled if an image has another size. A point that falls in two zones belongs to the first one
+listed; the config lists zones from smallest to largest, so the most specific zone wins.
 
 Usage (crops of the blind set, outside of the zone greyed out):
     python -m flowview.zones configs/zones_lesarcs.json data/reference/blind_set.csv \
@@ -65,6 +66,17 @@ def crop_zone(img: Image.Image, poly: list[Point], margin: int = 40) -> Image.Im
     return out
 
 
+def mask_outside(img: Image.Image, polys: list[list[Point]]) -> Image.Image:
+    """Whole image with everything outside the union of the zones greyed out (ADR 0030)."""
+    mask = Image.new("L", img.size, 0)
+    draw = ImageDraw.Draw(mask)
+    for poly in polys:
+        draw.polygon(poly, fill=255)
+    out = Image.new("RGB", img.size, GREY)
+    out.paste(img.convert("RGB"), (0, 0), mask)
+    return out
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description="Make zone crops for an annotation session.")
     ap.add_argument("zones")
@@ -72,6 +84,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("images_dir")
     ap.add_argument("out_dir")
     ap.add_argument("--skip", default="", help="comma-separated slot ids to leave out")
+    ap.add_argument("--crops", action="store_true", help="one crop per zone instead of one masked image")
     a = ap.parse_args(argv[1:])
     cams = load_zones(Path(a.zones))
     skip = set(filter(None, a.skip.split(",")))
@@ -84,11 +97,15 @@ def main(argv: list[str]) -> int:
                 continue
             cam = cams[row["camera"]]
             with Image.open(Path(a.images_dir) / row["file"]) as img:
-                for z in cam["zones"]:
-                    poly = scaled(z["polygon"], cam["image_size"], img.size)
-                    crop_zone(img, poly).save(out / f"{Path(row['file']).stem}__{z['id']}.jpg", quality=95)
+                polys = {z["id"]: scaled(z["polygon"], cam["image_size"], img.size) for z in cam["zones"]}
+                if not a.crops:
+                    mask_outside(img, list(polys.values())).save(out / row["file"], quality=95)
                     n += 1
-    print(f"{n} crops -> {out}")
+                    continue
+                for zid, poly in polys.items():
+                    crop_zone(img, poly).save(out / f"{Path(row['file']).stem}__{zid}.jpg", quality=95)
+                    n += 1
+    print(f"{n} images -> {out}")
     return 0
 
 

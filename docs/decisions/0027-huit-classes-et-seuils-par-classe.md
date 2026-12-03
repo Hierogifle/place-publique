@@ -1,7 +1,7 @@
 # 0027 — Huit classes comptées et un seuil par classe
 
 - **Date :** 2026-11-18
-- **Statut :** Acceptée (validée par Romuald le 2026-11-18, avant tout lancement de modèle)
+- **Statut :** Acceptée (validée par Romuald le 2026-11-18, avant tout lancement de modèle) ; classes de personnes fusionnées et S6 supprimé par [0031](0031-une-seule-classe-personne.md)
 - **Décideurs :** Romuald
 - **Complète :** [0026](0026-seuil-d-acceptabilite.md) (seuils S1 à S5 sur le total des personnes, inchangés)
 

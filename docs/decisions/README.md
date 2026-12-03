@@ -38,8 +38,11 @@ Chaque choix structurant du projet est consigné ici **au moment où il est pris
 | [0024](0024-collecte-scriptee-adresses-du-lecteur.md) | 2026-11-18 | Collecte scriptée, limitée aux images que le lecteur officiel charge lui-même | Acceptée |
 | [0025](0025-pre-annotation-et-taille-du-jeu.md) | 2026-11-18 | 3 × 80 images + contrôle 3 × 10 ; pré-annotation corrigée dans CVAT, biais d'ancrage mesuré | Acceptée |
 | [0026](0026-seuil-d-acceptabilite.md) | 2026-11-18 | Seuil d'acceptabilité du comptage (S1 à S5), fixé avant toute mesure | Acceptée (complétée par 0027) |
-| [0027](0027-huit-classes-et-seuils-par-classe.md) | 2026-11-18 | Huit classes comptées (skieur, snowboardeur, piéton, voiture, camion, bus, engin de neige, animal) et un seuil par classe | Acceptée |
-| [0028](0028-zones-de-comptage-et-points.md) | 2026-11-19 | On compte dans des zones dessinées par caméra ; la séance A se fait par points | Acceptée |
+| [0027](0027-huit-classes-et-seuils-par-classe.md) | 2026-11-18 | Huit classes comptées (skieur, snowboardeur, piéton, voiture, camion, bus, engin de neige, animal) et un seuil par classe | Acceptée ; personnes fusionnées par 0031 |
+| [0028](0028-zones-de-comptage-et-points.md) | 2026-11-19 | On compte dans des zones dessinées par caméra ; la séance A se fait par points | Acceptée ; zones remplacées par 0030 |
+| [0029](0029-seance-a-pre-annotee.md) | 2026-11-19 | Séance A pré-annotée par un modèle puis corrigée ; 3 découpes comptées sans aide servent de contrôle | Acceptée |
+| [0030](0030-zones-par-piste.md) | 2026-12-03 | Zones de comptage redessinées par piste : 33 zones nommées, la plus petite gagne sur les chevauchements | Acceptée (ordre et image unique proposés par l'agent) |
+| [0031](0031-une-seule-classe-personne.md) | 2026-12-03 | Skieur, snowboardeur et piéton fusionnés en `personne` ; S6 supprimé | Acceptée |
 | [0028](0028-chacun-sa-branche-puis-branches-de-feature.md) | 2026-11-18 | Chacun sa branche (`Romuald`, `Olivier`) pendant le développement, branches de feature ensuite ; corrige 0017 | Acceptée |
 
 ## Modèle

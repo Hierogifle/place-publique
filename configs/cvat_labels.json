@@ -1,6 +1,6 @@
 [
   {
-    "name": "skieur",
+    "name": "personne",
     "type": "any",
     "color": "#1f3140",
     "attributes": [
@@ -20,86 +20,6 @@
         "default_value": "false",
         "values": [
           "false"
-        ]
-      },
-      {
-        "name": "tenue",
-        "mutable": false,
-        "input_type": "select",
-        "default_value": "ski",
-        "values": [
-          "ski",
-          "ville"
-        ]
-      }
-    ]
-  },
-  {
-    "name": "snowboardeur",
-    "type": "any",
-    "color": "#4b6273",
-    "attributes": [
-      {
-        "name": "incertain",
-        "mutable": false,
-        "input_type": "checkbox",
-        "default_value": "false",
-        "values": [
-          "false"
-        ]
-      },
-      {
-        "name": "sur_remontee",
-        "mutable": false,
-        "input_type": "checkbox",
-        "default_value": "false",
-        "values": [
-          "false"
-        ]
-      },
-      {
-        "name": "tenue",
-        "mutable": false,
-        "input_type": "select",
-        "default_value": "ski",
-        "values": [
-          "ski",
-          "ville"
-        ]
-      }
-    ]
-  },
-  {
-    "name": "pieton",
-    "type": "any",
-    "color": "#8a6d3b",
-    "attributes": [
-      {
-        "name": "incertain",
-        "mutable": false,
-        "input_type": "checkbox",
-        "default_value": "false",
-        "values": [
-          "false"
-        ]
-      },
-      {
-        "name": "sur_remontee",
-        "mutable": false,
-        "input_type": "checkbox",
-        "default_value": "false",
-        "values": [
-          "false"
-        ]
-      },
-      {
-        "name": "tenue",
-        "mutable": false,
-        "input_type": "select",
-        "default_value": "ski",
-        "values": [
-          "ski",
-          "ville"
         ]
       }
     ]

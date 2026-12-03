@@ -3,12 +3,11 @@
 The pre-annotation model must be stronger than, and different from, the model under evaluation:
 a large detector, high resolution, overlapping tiles, low confidence threshold (deleting a wrong
 proposal is cheaper than spotting a missed person). Each detection becomes a point at the feet
-(bottom-centre of the box), labelled with our classes:
+(bottom-centre of the box), labelled with our classes (ADR 0031: one class for all people):
 
-    person + skis      -> skieur          car   -> voiture
-    person + snowboard -> snowboardeur    truck -> camion
-    person alone       -> pieton          bus   -> bus
-    dog / cat / horse  -> animal          (engin_neige: no COCO class, never proposed)
+    person             -> personne        car   -> voiture
+    dog / cat / horse  -> animal          truck -> camion
+    (engin_neige: no COCO class)          bus   -> bus
 
 Points that fall in the greyed-out part of a crop (outside the zone) are dropped.
 
@@ -22,9 +21,9 @@ import json
 import sys
 from pathlib import Path
 
-PERSON, SKIS, SNOWBOARD = 0, 30, 31
+PERSON = 0
 OBJECTS = {2: "voiture", 7: "camion", 5: "bus", 16: "animal", 15: "animal", 17: "animal"}
-KEEP = {PERSON, SKIS, SNOWBOARD, *OBJECTS}
+KEEP = {PERSON, *OBJECTS}
 GREY = (128, 128, 128)
 
 
@@ -39,6 +38,14 @@ def tiles(width: int, height: int, size: int, overlap: float) -> list[tuple[int,
         return s + [n - size]
 
     return [(x, y, min(x + size, width), min(y + size, height)) for y in starts(height) for x in starts(width)]
+
+
+def cut_by_tile(box: list[float], tile: tuple[int, int, int, int], size: tuple[int, int], margin: float = 2) -> bool:
+    """True if a box (tile coordinates) touches an edge of the tile that is not an image border."""
+    x0, y0, x1, y1 = tile
+    w, h = x1 - x0, y1 - y0
+    return ((box[0] <= margin and x0 > 0) or (box[1] <= margin and y0 > 0)
+            or (box[2] >= w - margin and x1 < size[0]) or (box[3] >= h - margin and y1 < size[1]))
 
 
 def iou(a: list[float], b: list[float]) -> float:
@@ -59,20 +66,11 @@ def nms(dets: list[dict], thr: float = 0.5) -> list[dict]:
 
 
 def classify_people(dets: list[dict]) -> list[dict]:
-    """Turn COCO boxes into our classes; equipment boxes only serve to qualify people."""
-    gear = [d for d in dets if d["cls"] in (SKIS, SNOWBOARD)]
+    """Turn COCO boxes into our classes: every person is 'personne' (ADR 0031)."""
     out = []
     for d in dets:
         if d["cls"] == PERSON:
-            x0, y0, x1, y1 = d["box"]
-            h = y1 - y0
-            label = "pieton"
-            for g in gear:   # equipment touching the lower half of the person
-                gx0, gy0, gx1, gy1 = g["box"]
-                if gx1 > x0 - 0.2 * h and gx0 < x1 + 0.2 * h and gy1 > y0 + 0.5 * h and gy0 < y1 + 0.3 * h:
-                    label = "skieur" if g["cls"] == SKIS else "snowboardeur"
-                    break
-            out.append({**d, "label": label})
+            out.append({**d, "label": "personne"})
         elif d["cls"] in OBJECTS:
             out.append({**d, "label": OBJECTS[d["cls"]]})
     return out
@@ -96,6 +94,8 @@ def run(paths: list[Path], weights: str, tile: int, overlap: float, conf: float,
             r = model.predict(img.crop((x0, y0, x1, y1)), imgsz=tile, conf=conf, device=device,
                               classes=sorted(KEEP), verbose=False)[0]
             for b, c, k in zip(r.boxes.xyxy.tolist(), r.boxes.conf.tolist(), r.boxes.cls.tolist()):
+                if cut_by_tile(b, (x0, y0, x1, y1), img.size):
+                    continue    # truncated by an inner tile edge: the overlapping tile sees it whole
                 dets.append({"cls": int(k), "conf": float(c), "box": [b[0] + x0, b[1] + y0, b[2] + x0, b[3] + y0]})
         points = []
         for d in classify_people(nms(dets)):
