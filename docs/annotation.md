@@ -114,3 +114,20 @@ L'image témoin du 14/02/2026 à 12 h 05 (hors jeu de référence, fiche 0023) s
 - La règle du 19/11 reste valable : **toute personne dans une zone compte, même lointaine.**
 - **Où poser le point (03/12/2026, fiche [0032](decisions/0032-point-au-milieu-du-corps.md)) : au milieu du corps** de la personne, comme les points proposés par le modèle. La zone est calculée à partir des pieds, par le code.
 
+## 6. Correction par l'agent et limite de taille (03/12/2026)
+*Fiche [0033](decisions/0033-correction-de-la-seance-a-par-l-agent.md).*
+
+- Les 22 images restantes de la séance A ont été corrigées par l'agent ; ARC-08 et ARC-33 l'ont été par Romuald.
+- **Une personne de moins de 10 px de haut est marquée `incertain`.** En dessous, on ne la distingue plus d'un piquet ou d'un arbuste.
+- **Seuil proposé pour une zone analysable :** personne médiane d'au moins 15 px. Les zones plus lointaines sont une limite du projet, à redécouper (proposition dans [palier-1.md](palier-1.md)).
+
+## 7. Dessiner les zones v3 dans CVAT (03/12/2026)
+*Fiche [0034](decisions/0034-zones-v3-une-zone-une-decision.md). Modèle visuel : les 3 images v3 tracées par l'agent (hors Git).*
+
+1. Ouvrir la tâche **« Zones »**, sur l'image de chaque caméra (ARC-53, GRZ-55, MTB-35).
+2. **Ne pas supprimer les zones v2** : les masquer (icône œil) ou les verrouiller (cadenas), pour garder l'historique.
+3. Outil **Polygone**, même étiquette que les zones v2. Remplir l'attribut `nom` avec le code seul : `A1` à `A4`, `G1` à `G3`, `M1`, `M2`.
+4. **Rester à l'intérieur des zones v2** : la séance A n'a été corrigée que là. Hors v2, des personnes n'ont jamais été pointées.
+5. **Suivre les limites physiques** : barrière, gare, bord de piste, rupture de pente. Ne pas couper un groupe de personnes.
+6. **Zone en plusieurs morceaux** (A4 = Z04 + Z15, G1 = droite de la gare + Z07) : un polygone par morceau, avec le même `nom`.
+7. **Enregistrer** (Ctrl+S). L'agent exporte ensuite les zones v3 dans `configs/zones_lesarcs.json` (version 3).

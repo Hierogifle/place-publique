@@ -191,3 +191,43 @@ Une pré-annotation de la séance A a été envisagée, puis abandonnée avant d
 - **Pourquoi le modèle « pointe les skis » :** le modèle détecte bien des personnes (classe COCO `person`). L'agent a placé le point en bas du cadre, au sol, pour décider de la zone, et sur un skieur ce point tombe sur les skis. Ce placement surprend à la correction et favorise les doublons.
 - **Lecture :** sur cette image, le modèle se trompe peu (2 fausses détections, 11 oublis dans une foule de plus de 400 personnes). Le problème vient du placement du point, pas de la détection.- **Décision de Romuald** (→ [0032](decisions/0032-point-au-milieu-du-corps.md)) : le point se pose au milieu du corps. Le modèle est relancé en gardant le cadre, et la zone est décidée par les pieds. Les 22 images non corrigées et ARC-03 sont pré-annotées à nouveau, ARC-08 ne change pas.
 
+### 2026-12-03 · 22 images corrigées par l'agent ; zones trop lointaines
+- **Décision de Romuald** (→ [0033](decisions/0033-correction-de-la-seance-a-par-l-agent.md)) : l'agent corrige les 22 images restantes. Les zones où les personnes sont trop petites deviennent une limite du projet, et les zones seront redécoupées.
+- **Résultat dans CVAT (tâche 4, vérifié) :**
+  - 1 446 → 1 886 points sur les 22 images : 29 suppressions, 28 doutes, 469 ajouts (237 sûrs, 232 incertains), 74 doublons écartés ;
+  - ARC-08 et ARC-33 inchangées ; tâche 4 : 2 516 points, tous `personne`, dont 260 incertains.
+- **Rappel du modèle :** il trouve bien les personnes proches. Il en manque beaucoup dans les foules serrées, sur les télésièges et sur les pentes lointaines. ARC-53 a reçu 174 ajouts pour 384 points.
+- **Fausses détections notables :** cabines, siège et poulie pris pour des véhicules, ombres de bosses, piquets, objets fixes qui reviennent au même pixel chaque jour sur Mont-Blanc.
+- **Limite mesurée :** en dessous de 10 px de haut, on ne distingue plus une personne d'un piquet. 8 zones de Grizzly et 1 d'Arcabulle sont dans ce cas (tableau dans la fiche 0033). 266 silhouettes de 3 à 6 px n'ont pas été ajoutées.
+
+### 2026-12-03 · Proposition de l'agent : zones v3, une zone = une décision (adoptée par Romuald → [0034](decisions/0034-zones-v3-une-zone-une-decision.md))
+**Principes proposés :**
+1. **Une zone répond à une question de l'exploitant** ([evaluation.md](evaluation.md) § 1) : faut-il ouvrir ou renforcer une remontée, envoyer du personnel au restaurant ou à l'accueil, prévenir les pisteurs ? Une zone qui ne sert à aucune décision n'est pas dessinée.
+2. **Lisible :** la personne médiane y mesure au moins 15 px. Mesuré sur les 24 images : au-dessus de 15 px, moins de 10 % de doutes ; sous 10 px, 30 à 90 %.
+3. **Bords sur des limites physiques** (barrière, filet, bord de piste damée, mur), jamais au milieu d'une foule. La zone reste décidée aux pieds, donc une personne n'est jamais comptée deux fois. L'image de correction est grisée avec une marge, pour voir la personne en entier.
+4. **Assez de monde pour mesurer :** des personnes sur au moins la moitié des images.
+5. **3 ou 4 zones par caméra**, pas 16.
+
+**Découpage proposé :**
+
+| Caméra | Zone v3 | Reprend (v2) | Décision servie |
+|---|---|---|---|
+| Arcabulle | A1 Plateau du sommet : sortie du Transarc, chalets | Z02 | accueil et personnel au sommet |
+| Arcabulle | A2 Télésiège Arcabulle : arrivée et ligne | Z07 | charge du télésiège |
+| Arcabulle | A3 Pistes proches (luge, devant la terrasse, sous la ligne) | Z05, Z06, Z13 | prévenir les pisteurs |
+| Arcabulle | A4 Pistes moyennes, en tendance seulement | Z04, Z15 (12 à 16 px) | tendance, sans chiffre précis |
+| Grizzly | G1 Télésiège Grizzly : abords de la gare et sièges | Z02 à droite de la gare + Z07 | ouvrir ou renforcer la remontée ; file qui ne se résorbe pas (I-03) |
+| Grizzly | G2 Front de neige, espace luge, piste devant la gare | Z02 à gauche de la gare + partie proche de Z15 | accueil, école de ski |
+| Grizzly | G3 Pente au-dessus de la gare | Z12 | skieurs qui arrivent vers la gare |
+| Mont-Blanc | M1 Replat devant la gare : sortie du télésiège, groupes | Z1, entre la barrière et la gare, sous la rupture de pente | sécurité et fluidité à la sortie |
+| Mont-Blanc | M2 Pistes : descente le long des filets et pente au-dessus | reste de Z1 | prévenir les pisteurs |
+
+**Révision du 03/12 après tracé sur les images** (`scratchpad/v3/v3_*.jpg`, hors Git) :
+- **Arcabulle :** la terrasse n'est pas identifiable sur l'image ; le plateau est surtout la sortie du Transarc. A1 reprend donc tout Z02 au lieu d'un découpage terrasse / arrivée. A1 concentre 62 % des personnes d'Arcabulle.
+- **Grizzly :** la foule qui attend le télésiège est à droite de la gare, dans Z02 et non dans Z07. G1 prend cette partie ; la gare elle-même n'est dans aucune zone.
+- **Mont-Blanc :** la ligne descend vers la vallée depuis la gare : c'est une **arrivée** (confirmé par Romuald le 03/12). Pas de file visible : M1 devient le replat de sortie, coupé à la barrière (côté gauche) et à la rupture de pente (en haut).
+
+- **Abandonnées :** les zones lointaines ou vides (Arcabulle Z03, Z08 à Z12, Z14, Z16 ; Grizzly Z03 à Z06, Z08 à Z11, Z13, Z14, Z16, partie lointaine de Z15). Elles sont gardées dans la v2 pour l'historique et citées comme limite.
+- **Coût d'annotation nul si les zones v3 restent à l'intérieur des zones v2 :** la correction porte sur l'image entière et la zone est calculée par le code. Il suffit de redessiner, sans recorriger.
+- **La règle du 19/11 reste vraie :** toute personne dans une zone compte, même lointaine. Mais une zone n'est plus dessinée là où l'on ne peut pas voir les personnes.
+
