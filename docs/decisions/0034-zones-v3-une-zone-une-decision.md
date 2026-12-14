@@ -1,7 +1,7 @@
 # 0034 — Zones v3 : une zone = une décision de l'exploitant
 
 - **Date :** 2026-12-03
-- **Statut :** Acceptée (zones à dessiner dans CVAT par Romuald)
+- **Statut :** Acceptée ; zones enregistrées dans CVAT et dans `configs/zones_lesarcs.json` v3 (14/12/2026)
 - **Décideurs :** Romuald
 - **Modifie :** [0030](0030-zones-par-piste.md) (zones v2 par piste). **Suite de :** [0033](0033-correction-de-la-seance-a-par-l-agent.md) (zones trop lointaines = limite)
 
@@ -39,10 +39,31 @@ Romuald a demandé un découpage qui ne coupe pas les gens en deux et où chaque
   - des personnes sur au moins la moitié des images ;
   - 3 ou 4 zones par caméra.
 - **Les zones v3 restent à l'intérieur des zones v2.** La séance A n'a été corrigée que dans les zones v2 (le reste de l'image était grisé). Une zone v3 qui en sortirait contiendrait des personnes jamais pointées : son comptage serait faux. À l'intérieur, la correction reste valable sans rien refaire, car le code recalcule la zone de chaque point.
-- **Une zone peut avoir plusieurs morceaux** (A4, G1) : plusieurs polygones portent alors le même nom.
+- **Une zone peut avoir plusieurs morceaux** (A4, G1, G2) : plusieurs polygones portent alors le même nom.
+
+## Résultat (14/12/2026)
+- **Zones dans CVAT :** l'agent a pré-tracé les 12 polygones (tâche « Zones », étiquette `zone_v3`), calculés à partir des zones v2. Romuald les a enregistrés sans modification.
+- **Configuration :** `configs/zones_lesarcs.json` passe en **version 3**. Chaque zone porte sa décision (`decision`) et le numéro de sa forme CVAT. La v2 est copiée dans `data/reference/sessions/zones_lesarcs_v2.json` (hors Git) et reste dans l'historique Git.
+- **Séance A recomptée par zone v3** (2 516 points ; zone décidée aux pieds, déduits du cadre du modèle le plus proche ; 60 points changent de zone entre corps et pieds) :
+
+| Zone | Points | Images | Hauteur médiane | Incertains |
+|---|---:|---:|---:|---:|
+| ARC-A1 | 943 | 8 / 8 | 67 px | 5 % |
+| ARC-A2 | 106 | 5 / 8 | 43 px | 5 % |
+| ARC-A3 | 129 | 5 / 8 | 24 px | 9 % |
+| ARC-A4 | 253 | 6 / 8 | 15 px | 11 % |
+| GRZ-G1 | 180 | 6 / 8 | 88 px | 5 % |
+| GRZ-G2 | 78 | 6 / 8 | 105 px | 4 % |
+| GRZ-G3 | 33 | 5 / 8 | 29 px | 33 % |
+| MTB-M1 | 210 | 7 / 8 | 181 px | 1 % |
+| MTB-M2 | 210 | 7 / 8 | 46 px | 8 % |
+| hors v3 | 374 | | 11 px sur Grizzly | 35 % sur Grizzly |
+
+- **Lecture :** toutes les zones v3 passent le seuil de lisibilité (≥ 15 px ; A4 juste à la limite, d'où « tendance seulement »). Les 374 points hors v3 (15 %) sont ceux des zones abandonnées, surtout les pentes lointaines de Grizzly (hauteur médiane 11 px). **GRZ-G3 a 33 % de points incertains**, au-dessus du critère proposé (25 %) : à surveiller, peu de personnes sur cette pente.
+- **Zone 109 :** toujours présente dans CVAT (étiquette `zone`), à supprimer par Romuald. Elle n'est dans aucune configuration.
 
 ## Conséquences
 - **Abandonnées et citées comme limite :** Arcabulle Z01, Z03, Z08 à Z12, Z14, Z16 ; Grizzly Z01, Z03 à Z06, Z08 à Z11, Z13, Z14, Z16 et la partie lointaine de Z15. Elles restent dans la v2, gardée pour l'historique.
 - **Seule Grizzly (G1) voit une file devant un départ de télésiège.** La question « faut-il ouvrir ou renforcer la remontée ? » ne peut être mesurée que là.
 - **A1 regroupe 62 % des personnes d'Arcabulle.** Si le score y est bon et le reste faible, la moyenne de la caméra le cachera : il faut lire les scores par zone.
-- `configs/zones_lesarcs.json` passera en version 3 une fois les zones exportées de CVAT. La v2 est gardée dans `data/reference/sessions/` et dans Git.
+- La pré-annotation des 270 images ne garde que les zones v3 : moins de surface à corriger qu'avec les 33 zones v2.

@@ -231,3 +231,8 @@ Une pré-annotation de la séance A a été envisagée, puis abandonnée avant d
 - **Coût d'annotation nul si les zones v3 restent à l'intérieur des zones v2 :** la correction porte sur l'image entière et la zone est calculée par le code. Il suffit de redessiner, sans recorriger.
 - **La règle du 19/11 reste vraie :** toute personne dans une zone compte, même lointaine. Mais une zone n'est plus dessinée là où l'on ne peut pas voir les personnes.
 
+### 2026-12-14 · Zones v3 en place
+- **Dans CVAT :** 12 polygones pré-tracés par l'agent (étiquette `zone_v3`), enregistrés par Romuald sans retouche.
+- **Configuration :** `configs/zones_lesarcs.json` version 3 : 9 zones, chacune avec sa décision ; 23 tests passent.
+- **Séance A recomptée** (tableau dans la fiche [0034](decisions/0034-zones-v3-une-zone-une-decision.md)) : toutes les zones v3 sont lisibles (personne médiane ≥ 15 px) ; 15 % des points tombent hors v3, dans les zones lointaines abandonnées. GRZ-G3 a 33 % de points incertains, à surveiller.
+- **Suite :** pré-annoter les 270 images en ne gardant que les zones v3, puis corriger.
