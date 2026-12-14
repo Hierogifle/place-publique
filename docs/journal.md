@@ -59,3 +59,8 @@ Points d'étape, du plus récent au plus ancien. Les **choix** et leur justifica
 - Zones v3 pré-tracées par l'agent dans CVAT (tâche « Zones », étiquette `zone_v3`, 12 polygones calculés à partir des zones v2) ; Romuald ajuste les bords. Zones v2 intactes.
 - Zones v3 enregistrées par Romuald sans retouche ; `configs/zones_lesarcs.json` passe en version 3 (une décision par zone, test ajouté). Séance A recomptée par zone v3 : toutes les zones ≥ 15 px de hauteur médiane ; 15 % des points hors v3 (zones lointaines abandonnées) ; GRZ-G3 à 33 % d'incertains, à surveiller (→ [0034](decisions/0034-zones-v3-une-zone-une-decision.md)).
 - Pré-annotation lancée sur les 216 images de référence restantes, grisées hors zones v3. Romuald comptera 10 images tirées au sort à l'aveugle, sans pré-annotation, pour contrôler la vérité terrain corrigée par l'agent (→ [0035](decisions/0035-double-comptage-10-images.md)).
+- Séance B corrigée par l'agent, à la demande de Romuald (→ [0036](decisions/0036-correction-de-la-seance-b-par-l-agent.md)).
+  - **Bilan :** 14 365 points avant, 15 664 après ; 140 supprimés ; 841 personnes sûres et 598 incertaines ajoutées grâce à une deuxième passe du modèle sur des tuiles plus petites.
+  - **Même méthode pour les 10 images du double comptage,** pour que la comparaison avec le comptage de Romuald reste honnête.
+  - **CVAT :** tâche 6, résultat vérifié point par point.
+  - **À trancher :** G3 (52 % d'incertains) et A4 (24 %).

@@ -37,3 +37,11 @@ def test_point_in_the_body_and_feet_on_the_ground():
     body, feet = pa.body_and_feet([100, 200, 120, 260], height=1000)
     assert body == (110, 230) and feet == (110, 260)
     assert pa.body_and_feet([0, 950, 10, 1010], height=1000)[1] == (5, 999)   # feet kept inside the image
+
+
+def test_grey_tiles_are_skipped():
+    from PIL import Image
+    assert pa.mostly_grey(Image.new("RGB", (64, 64), pa.GREY))
+    half = Image.new("RGB", (64, 64), pa.GREY)
+    half.paste((255, 255, 255), (0, 0, 64, 32))
+    assert not pa.mostly_grey(half)

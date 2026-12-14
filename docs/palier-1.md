@@ -242,3 +242,9 @@ Une pré-annotation de la séance A a été envisagée, puis abandonnée avant d
 - **10 images comptées deux fois** (→ [0035](decisions/0035-double-comptage-10-images.md)) : tirage stratifié par caméra et affluence, de jour, graine 20261214 (`data/reference/double_count.csv`). Romuald les compte à l'aveugle, dans une tâche CVAT sans points.
 - **Pré-annotation terminée :** 14 345 personnes proposées sur 216 images (plus 20 véhicules ou animaux), dont 2 856 à confiance < 0,4. Par zone : A1 7 373, A2 830, A3 1 130, A4 1 519, G1 470, G2 309, G3 75, M1 1 252, M2 1 338. Hauteur médiane ≥ 17 px dans toutes les zones ; A4 et G3 ont 11 à 13 % de personnes sous 10 px. Les images de nuit sont presque vides (0 à 2 personnes), comme attendu.
 
+
+### 2026-12-14 · Séance B corrigée
+- **216 images corrigées par l'agent** (→ [0036](decisions/0036-correction-de-la-seance-b-par-l-agent.md)) : 15 664 points, dont 15 657 personnes (1 076 `incertain`) et 7 chiens.
+- **La 2e passe compte :** tuiles de 640 px agrandies à 1 280, confiance 0,10. Elle a trouvé 841 personnes sûres que la 1re passe ratait, surtout dans les foules d'A1 et en A4.
+- **Sous-comptage résiduel estimé :** environ 220 personnes sûres parmi les candidats faibles non ajoutés à Arcabulle. Le double comptage de Romuald (10 images, tâche CVAT 5) mesurera le reste.
+- **Zones à trancher :** G3 a 52 % d'incertains ; A4 en a 24 %, juste sous le seuil d'un quart.
