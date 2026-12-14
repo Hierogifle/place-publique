@@ -134,3 +134,11 @@ L'image témoin du 14/02/2026 à 12 h 05 (hors jeu de référence, fiche 0023) s
 5. **Enregistrer** (Ctrl+S). L'agent exporte ensuite `zone_v3` dans `configs/zones_lesarcs.json` (version 3).
 
 *Fait le 14/12/2026 : zones enregistrées sans retouche et exportées en version 3.*
+
+## 8. Comptage à l'aveugle des 10 images (14/12/2026)
+*Fiche [0035](decisions/0035-double-comptage-10-images.md).*
+
+- **Tâche CVAT :** « B - comptage à l'aveugle (10) », projet « FlowView - référence », 10 images grisées hors zones v3, **aucun point**.
+- **Règles :** celles du § 2 et du § 5 : un point au milieu du corps, toute personne dans une zone compte, même lointaine ; `incertain` en cas de doute.
+- **Ne pas ouvrir** la pré-annotation de ces 10 images avant d'avoir fini. L'agent ne regarde pas ce comptage avant d'avoir corrigé les siennes.
+- **Noter le temps passé** par image.

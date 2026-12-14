@@ -46,6 +46,7 @@ Chaque choix structurant du projet est consigné ici **au moment où il est pris
 | [0032](0032-point-au-milieu-du-corps.md) | 2026-12-03 | Le point se pose au milieu du corps ; la zone se décide aux pieds | Acceptée |
 | [0033](0033-correction-de-la-seance-a-par-l-agent.md) | 2026-12-03 | Les 22 images restantes de la séance A sont corrigées par l'agent ; les zones trop lointaines deviennent une limite, zones à redécouper | Acceptée (méthode et seuils proposés par l'agent) |
 | [0034](0034-zones-v3-une-zone-une-decision.md) | 2026-12-03 | Zones v3 : une zone = une décision de l'exploitant (4 + 3 + 2 zones) | Acceptée |
+| [0035](0035-double-comptage-10-images.md) | 2026-12-14 | 10 images comptées à l'aveugle par Romuald, contre la vérité terrain corrigée par l'agent | Acceptée |
 | [0028](0028-chacun-sa-branche-puis-branches-de-feature.md) | 2026-11-18 | Chacun sa branche (`Romuald`, `Olivier`) pendant le développement, branches de feature ensuite ; corrige 0017 | Acceptée |
 
 ## Modèle

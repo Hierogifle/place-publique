@@ -236,3 +236,9 @@ Une pré-annotation de la séance A a été envisagée, puis abandonnée avant d
 - **Configuration :** `configs/zones_lesarcs.json` version 3 : 9 zones, chacune avec sa décision ; 23 tests passent.
 - **Séance A recomptée** (tableau dans la fiche [0034](decisions/0034-zones-v3-une-zone-une-decision.md)) : toutes les zones v3 sont lisibles (personne médiane ≥ 15 px) ; 15 % des points tombent hors v3, dans les zones lointaines abandonnées. GRZ-G3 a 33 % de points incertains, à surveiller.
 - **Suite :** pré-annoter les 270 images en ne gardant que les zones v3, puis corriger.
+
+### 2026-12-14 · Séance B lancée
+- **216 images** (240 de référence moins les 24 de la séance A), grisées hors zones v3 (`data/reference/sessions/B_reference/`), pré-annotées par YOLO26x en tuiles.
+- **10 images comptées deux fois** (→ [0035](decisions/0035-double-comptage-10-images.md)) : tirage stratifié par caméra et affluence, de jour, graine 20261214 (`data/reference/double_count.csv`). Romuald les compte à l'aveugle, dans une tâche CVAT sans points.
+- **Pré-annotation terminée :** 14 345 personnes proposées sur 216 images (plus 20 véhicules ou animaux), dont 2 856 à confiance < 0,4. Par zone : A1 7 373, A2 830, A3 1 130, A4 1 519, G1 470, G2 309, G3 75, M1 1 252, M2 1 338. Hauteur médiane ≥ 17 px dans toutes les zones ; A4 et G3 ont 11 à 13 % de personnes sous 10 px. Les images de nuit sont presque vides (0 à 2 personnes), comme attendu.
+
