@@ -11,7 +11,7 @@ Projet de Master 2 Data / IA (La Plateforme_, 2026). FlowView compte les personn
 ## Ce que FlowView promet (et ce qu'il ne promet pas)
 - Une **occupation** à l'instant de la mesure, avec sa **fourchette** (« 55 ± 7 personnes »), comparée à **la normale de cette heure**.
 - **« Pas de donnée »** quand une caméra ne répond pas, jamais un zéro trompeur.
-- **Aucune image enregistrée** : seuls les décomptes sont stockés ; l'image affichée est floutée.
+- **Images gardées 24 heures, sans flou, puis effacées** : la station possède ses images et elle seule les traite ; les décomptes restent (fiche 0046, `conformite.md`).
 - Pas de « visiteurs de la journée » ni de flux d'entrées / sorties : une image toutes les 5 minutes ne le permet pas.
 
 ## Démarrer
@@ -36,7 +36,7 @@ scripts/          démo en une commande, rejeu d'une webcam, génération du not
 tests/            tests unitaires (pytest)
 ```
 Dockerfile, docker-compose.yml : le service en conteneur (profil `demo` : avec la webcam simulée).
-Prévu : `conformite.md`, `architecture.md`.
+`conformite.md` : RGPD, analyse d'impact simplifiée, AI Act, licences, droits sur les images (images analysées gardées 24 h, sans flou : fiche 0046). Prévu : `architecture.md`.
 
 ## Documents clés
 | Document | Pour quoi |
@@ -59,4 +59,4 @@ Romuald et Olivier.
 - Photos d'illustration : Unsplash (auteurs crédités dans les maquettes).
 - Aucune image brute de webcam n'est versionnée.
 
-*Licence du code : à définir (voir `conformite.md` à venir, notamment la licence AGPL-3.0 d'Ultralytics YOLO).*
+*Licence du code : à définir, compatible avec l'AGPL-3.0 d'Ultralytics YOLO (voir `conformite.md` § 7).*

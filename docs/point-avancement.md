@@ -11,7 +11,7 @@ FlowView compte les personnes sur trois webcams panoramiques des Arcs (Arcabulle
 |---|---|---|
 | **1 · Comptage mesuré** | Jeu de référence figé, vérité terrain à la main, baseline, MAE et biais, 10 pires images, seuil écrit avant les résultats, notebook reproductible | ✅ **Fait.** Les 5 seuils sont tenus sur la moitié test, après l'étape 1.8 |
 | **2 · Service de bout en bout** | Ajouter une webcam depuis l'interface, une série d'au moins 48 points, couper la source et voir le trou | ✅ **Critère tenu.** Démo : 54 mesures, 50 réussies, 4 « pas de donnée », 4 alertes |
-| **3 · Fiabiliser et cadrer** | Tests, Docker, CI verte, `conformite.md`, `architecture.md`, veille Q5 à Q8 | 🟡 **À moitié.** Tests, Docker et CI sont faits ; les deux documents et la veille finale manquent |
+| **3 · Fiabiliser et cadrer** | Tests, Docker, CI verte, `conformite.md`, `architecture.md`, veille Q5 à Q8 | 🟡 **Aux trois quarts.** Tests, Docker, CI et `conformite.md` sont faits ; `architecture.md` et la veille finale manquent |
 | Extensions | Mode direct avec suivi, maquette 3D, etc. | ⬜ Pas commencées. Elles ne comptent que si les trois paliers sont validés |
 
 ## 3. Ce qu'on a fait
@@ -88,7 +88,6 @@ Avec YOLO26n (fiches 0042 et 0043) : 8,1 %, 1,13, +0,8 %, 9,4 %, 0,22.
 ## 4. Ce qu'on a oublié ou pas encore fait (vérifié dans le dépôt)
 | Oubli | Pourquoi c'est important |
 |---|---|
-| **`conformite.md` absent** | Exigé au palier 3 : RGPD, AI Act, privacy by design, licence AGPL-3.0 d'Ultralytics et alternative permissive |
 | **`architecture.md` absent** | Exigé au palier 3 : production, dérive, ré-entraînement |
 | **Auteurs de la veille non indiqués** | Chacun doit rédiger et défendre au moins 2 questions. La veille v1 (Q1 à Q8) est rédigée, mais la colonne « Auteur » dit « à fixer » |
 | **3 529 images annotées gardées** (682 Mo dans `data/app/media`) | Elles sont floutées, mais le sujet dit de ne garder que la dernière image, jamais archivée. Il faut une règle de conservation |
@@ -98,7 +97,7 @@ Avec YOLO26n (fiches 0042 et 0043) : 8,1 %, 1,13, +0,8 %, 9,4 %, 0,22.
 ## 5. Ce qui reste à faire, par priorité
 
 ### Priorité 1 · Ce que la note et la soutenance exigent
-1. **Commiter et ouvrir la PR de l'étape 1.8**, le travail en cours sur la branche `feat/palier-1-seuils`.
+1. ✅ **Fait :** PR de l'étape 1.8 (#13), puis #14 et #15. Il reste à les fusionner dans l'ordre vers `dev`.
 2. ✅ **Fait le 2026-12-15 (fiche 0043) :** notebook `02_statistiques`, avec des graphiques et des tests. Il reste des images presque vides à ajouter pour assurer S2. Le plan d'origine :
    - **Comptage, image par image et zone par zone :**
      - nuage « compté contre vrai » avec la droite y = x ;
@@ -120,9 +119,9 @@ Avec YOLO26n (fiches 0042 et 0043) : 8,1 %, 1,13, +0,8 %, 9,4 %, 0,22.
      - **carte de chaleur des faux positifs et des oubliés**.
    - **Robustesse :** erreur selon le moment, la météo, l'affluence et la caméra.
 3. ✅ **Fait le 2026-12-15 (fiche 0044) :** MLflow, avec 7 configurations comparées dans le notebook 03 (comptage, mAP, temps sur carte graphique et sur processeur), et `notes_cpu.md`. Romuald a choisi YOLO26s pour le service (fiche 0045).
-4. **`conformite.md` et `architecture.md`.**
+4. ✅ **`conformite.md` fait le 2026-12-15 (fiche 0046).** Reste `architecture.md`.
 5. **Veille :** chacun signe au moins 2 questions ; Q4 v2 décrit ce qui a été construit ; Q2 reçoit nos vrais chiffres.
-6. **Règle de conservation des images**, par exemple : seulement la dernière image par caméra et les comptes.
+6. ✅ **Règle de conservation des images (fiche 0046) :** images analysées gardées 24 h, sans flou, puis effacées ; décomptes gardés.
 7. **Soutenance :** README final, slides et démo répétée. Chacun doit pouvoir expliquer chaque module.
 
 ### Priorité 2 · Ce qui rend le produit vraiment utile

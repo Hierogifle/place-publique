@@ -1,5 +1,6 @@
 """Step 2 service: storage, missing images, alert rule, front and API (with a fake detector, no model)."""
 import io
+import os
 import threading
 
 import pytest
@@ -42,7 +43,7 @@ def test_no_data_is_never_zero(tmp_path):
         db.add_measure(con, cam["id"], "no_data", total=0)
 
 
-def test_measure_counts_and_blurs(tmp_path):
+def test_measure_counts_and_keeps_the_image(tmp_path):
     import http.server
 
     body = png()
@@ -73,14 +74,37 @@ def test_only_chosen_classes_are_counted():
     assert res.counts == {"personne": 2}
 
 
-def test_annotate_blurs_people():
+def test_annotate_shows_the_image_as_it_is_unless_asked_to_blur():
     img = Image.new("RGB", (100, 60), (255, 255, 255))
     for x in range(10, 30, 2):
         for y in range(10, 50):
             img.putpixel((x, y), (0, 0, 0))
-    out = annotate(img, [("personne", 0.9, [10, 10, 30, 50])], frames=False)
-    stripes = [out.getpixel((x, 30))[0] for x in range(12, 28)]
-    assert max(stripes) - min(stripes) < 150      # the sharp black / white stripes are gone
+    box = [("personne", 0.9, [10, 10, 30, 50])]
+    sharp = [annotate(img, box, frames=False).getpixel((x, 30))[0] for x in range(12, 28)]
+    assert max(sharp) - min(sharp) > 200          # no blur by default (ADR 0046): the stripes stay sharp
+    soft = [annotate(img, box, frames=False, blur=True).getpixel((x, 30))[0] for x in range(12, 28)]
+    assert max(soft) - min(soft) < 150            # blur on request: the stripes are gone
+
+
+def test_images_are_erased_after_a_day_and_the_counts_stay(tmp_path):
+    from datetime import UTC, datetime, timedelta
+
+    from app.service import purge_images
+    con = db.connect(tmp_path / "r.sqlite")
+    cid = db.add_camera(con, "x", "http://example.org/cam.jpg")
+    now = datetime(2026, 2, 1, 12, 0, tzinfo=UTC)
+    old, recent = "old.jpg", "recent.jpg"
+    for name in (old, recent, "infer_old.jpg"):
+        (tmp_path / name).write_bytes(b"jpg")
+    db.add_measure(con, cid, "ok", total=7, image=old, fetched_utc=(now - timedelta(hours=25)).isoformat(timespec="seconds"))
+    db.add_measure(con, cid, "ok", total=9, image=recent, fetched_utc=(now - timedelta(hours=23)).isoformat(timespec="seconds"))
+    stale = (now - timedelta(hours=30)).timestamp()
+    os.utime(tmp_path / "infer_old.jpg", (stale, stale))
+    assert purge_images(con, tmp_path, now=now) == 2
+    assert not (tmp_path / old).exists() and not (tmp_path / "infer_old.jpg").exists() and (tmp_path / recent).exists()
+    rows = db.measures(con, cid)
+    assert [r["total"] for r in rows] == [7, 9]                    # the counts stay
+    assert [r["image"] for r in rows] == [None, recent]
 
 
 def test_alert_rule():

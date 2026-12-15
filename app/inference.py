@@ -1,9 +1,9 @@
-"""Inference: image in, counts per class (and per zone) plus an annotated image with people blurred.
+"""Inference: image in, counts per class (and per zone) plus an annotated image at display width.
 
 The detector runs by overlapping 640 px tiles enlarged to 1 280 px, only where a counting zone is (ADR 0041:
 far-away skiers become twice as tall for the model). Thresholds come from configs/detector.json: one per camera
-during opening hours, a higher one outside them. Blurring is done here, on the server, before the
-image is stored or shown: no unblurred person ever leaves this module.
+during opening hours, a higher one outside them. The annotated image is not blurred (ADR 0046: the station owns
+its images and alone processes them); the service keeps it 24 hours.
 """
 from __future__ import annotations
 
@@ -117,10 +117,14 @@ def count(img: Image.Image, detector, classes: list[str], zones_key: str | None 
     return Result(counts, zones, kept)
 
 
-def annotate(img: Image.Image, boxes: list[tuple[str, float, list[float]]], frames: bool = True) -> Image.Image:
-    """Blur every detected person (privacy), then draw thin frames; return an image at display width."""
+def annotate(img: Image.Image, boxes: list[tuple[str, float, list[float]]], frames: bool = True,
+             blur: bool = False) -> Image.Image:
+    """Draw thin frames on the counted objects and return an image at display width.
+
+    No blur by default (ADR 0046): the images belong to the station, which alone processes them, and its operators
+    must see what the model saw. blur=True blurs every counted person, for a showing outside the station."""
     out = img.convert("RGB").copy()
-    for label, _, (x0, y0, x1, y1) in boxes:
+    for label, _, (x0, y0, x1, y1) in boxes if blur else []:
         if label != "personne":
             continue
         pad = max(2, int(0.1 * (y1 - y0)))

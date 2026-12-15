@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS measures (
     total INTEGER,                       -- people counted; NULL when status = no_data
     counts TEXT,                         -- JSON {class: n}
     zones TEXT,                          -- JSON {zone: people}
-    image TEXT,                          -- annotated and blurred image file name
+    image TEXT,                          -- annotated image file name, NULL once erased (kept 24 h, ADR 0046)
     error TEXT,
     attempts INTEGER NOT NULL DEFAULT 1
 );
@@ -108,3 +108,15 @@ def last_image(con: sqlite3.Connection, cam_id: int) -> dict | None:
     r = con.execute("SELECT * FROM measures WHERE camera_id = ? AND image IS NOT NULL ORDER BY fetched_utc DESC, id DESC"
                     " LIMIT 1", (cam_id,)).fetchone()
     return dict(r) if r else None
+
+
+def images_before(con: sqlite3.Connection, cutoff_utc: str) -> list[dict]:
+    """Measures whose image was fetched before cutoff_utc and is still on disk."""
+    rows = con.execute("SELECT id, image FROM measures WHERE image IS NOT NULL AND fetched_utc < ?", (cutoff_utc,))
+    return [dict(r) for r in rows.fetchall()]
+
+
+def forget_image(con: sqlite3.Connection, measure_id: int) -> None:
+    """The image is erased; the counts of the measure stay."""
+    con.execute("UPDATE measures SET image = NULL WHERE id = ?", (measure_id,))
+    con.commit()

@@ -26,7 +26,7 @@ from PIL import Image
 
 from app import db
 from app.inference import CLASSES, Detector, annotate, count
-from app.service import ALLOW_LOCAL, LOCAL_TZ, Scheduler, UnsafeURL, check_url, measure, series
+from app.service import ALLOW_LOCAL, LOCAL_TZ, Scheduler, UnsafeURL, check_url, measure, purge_images, series
 from flowview.zones import load_zones
 
 ZONES_FILE = Path("configs/zones_lesarcs.json")
@@ -43,6 +43,7 @@ def create_app(config: dict | None = None) -> Flask:
     detector = app.config["DETECTOR"] or Detector()
     media = Path(app.config["MEDIA"]).resolve()     # send_from_directory resolves relative paths from app/
     allow_local = app.config["ALLOW_LOCAL"]
+    purge_images(con, media)                         # images older than a day go, even if every camera is paused
     sched = Scheduler(con, detector, media, allow_local) if app.config["SCHEDULER"] else None
     if sched:
         sched.start()
@@ -171,7 +172,7 @@ def create_app(config: dict | None = None) -> Flask:
 
     @app.post("/api/infer")
     def api_infer():
-        """Image in (file field `image`), counts per class and per zone plus the blurred annotated image out."""
+        """Image in (file field `image`), counts per class and per zone plus the annotated image out."""
         f = request.files.get("image")
         if not f:
             return jsonify(error="send an image in the `image` field"), 400
@@ -185,6 +186,7 @@ def create_app(config: dict | None = None) -> Flask:
         res = count(img.convert("RGB"), detector, classes, zones_key)
         name = f"infer_{datetime.now(UTC).strftime('%Y%m%dT%H%M%S%f')}.jpg"
         annotate(img, res.boxes).save(media / name, quality=85)
+        purge_images(con, media)
         return jsonify(counts=res.counts, zones=res.zones, total=res.total,
                        image=url_for("media_file", name=name, _external=True))
 

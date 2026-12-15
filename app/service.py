@@ -13,7 +13,7 @@ import socket
 import ssl
 import time
 import urllib.parse
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from statistics import median
 from zoneinfo import ZoneInfo
@@ -28,6 +28,7 @@ LOCAL_TZ = ZoneInfo("Europe/Paris")
 RETRIES = 3
 RETRY_WAIT_S = 2.0
 TIMEOUT_S = 20
+KEEP_IMAGES_S = 24 * 3600     # analysed images are kept one day, then erased; counts stay (ADR 0046)
 MAX_BYTES = 60 * 1024 * 1024   # a panorama is about 10 MB; anything far bigger is not a webcam image
 # Local and private addresses are refused unless explicitly allowed (the local replay of the demo needs it).
 ALLOW_LOCAL = os.environ.get("FLOWVIEW_ALLOW_LOCAL") == "1"
@@ -131,7 +132,29 @@ def measure(con, detector, cam: dict, media_dir: Path, retries: int = RETRIES, w
     annotate(img, res.boxes).save(media_dir / name, quality=85)
     mid = db.add_measure(con, cam["id"], "ok", total=res.total, counts=res.counts, zones=res.zones, image=name,
                          captured_utc=captured, attempts=attempts, fetched_utc=fetched)
+    purge_images(con, media_dir)
     return {"id": mid, "status": "ok", "total": res.total, "counts": res.counts, "zones": res.zones, "image": name}
+
+
+def purge_images(con, media_dir: Path, keep_s: int = KEEP_IMAGES_S, now: datetime | None = None) -> int:
+    """Erase the analysed images older than keep_s (ADR 0046): the files, and their name in the measures.
+    Stray files of the media folder (images sent to /api/infer) follow the same rule, by file date.
+    Returns the number of files erased."""
+    now = now or datetime.now(UTC)
+    cutoff = now - timedelta(seconds=keep_s)
+    erased = 0
+    for m in db.images_before(con, cutoff.isoformat(timespec="seconds")):
+        f = media_dir / m["image"]
+        if f.exists():
+            f.unlink()
+            erased += 1
+        db.forget_image(con, m["id"])
+    if media_dir.exists():
+        for f in media_dir.glob("infer_*.jpg"):
+            if f.stat().st_mtime < cutoff.timestamp():
+                f.unlink()
+                erased += 1
+    return erased
 
 
 def local_hour(m: dict) -> int:

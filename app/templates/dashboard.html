@@ -21,12 +21,12 @@
         </div>
       </div>
       <figure class="shot" style="margin-top:0">
-        {% if cam.shot %}<img src="{{ url_for('media_file', name=cam.shot.image) }}" alt="Dernière image analysée de {{ cam.name }}, personnes floutées et encadrées">
-        {% else %}<p class="none">Pas encore d'image analysée.</p>{% endif %}
+        <img id="shot" {% if cam.shot %}src="{{ url_for('media_file', name=cam.shot.image) }}"{% else %}hidden{% endif %} alt="Image analysée de {{ cam.name }}, personnes comptées encadrées">
+        {% if not cam.shot %}<p class="none" id="shot-none">Pas encore d'image analysée.</p>{% endif %}
       </figure>
       <div class="shot-meta">
-        <span>{% if cam.shot %}Image {% if cam.shot.captured_utc %}prise à {{ cam.shot.captured_utc | local('%d/%m %H:%M') }}, {% endif %}analysée à {{ cam.shot.fetched_utc | local('%H:%M:%S') }}{% endif %}</span>
-        <span>Personnes floutées avant affichage</span>
+        <span id="shot-when" aria-live="polite">{% if cam.shot %}Dernière image, {% if cam.shot.captured_utc %}prise à {{ cam.shot.captured_utc | local('%d/%m %H:%M') }}, {% endif %}analysée à {{ cam.shot.fetched_utc | local('%H:%M:%S') }}{% endif %}</span>
+        <span><button id="shot-back" class="linkish" type="button" hidden>Revenir à la dernière image</button><span id="shot-hint">Cliquez sur la courbe pour revoir une image des dernières 24 h</span></span>
       </div>
       <div class="facts {{ cam.state }}">
         <div class="fig"><small>Personnes dans les zones</small>
@@ -102,7 +102,29 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
-const CAM = {{ cam.id }}, LAST = {{ (last.id if last else 0) }};
+const CAM = {{ cam.id }}, LAST = {{ (last.id if last else 0) }}, MEDIA = "{{ url_for('media_file', name='') }}";
+const shot = document.getElementById('shot'), when = document.getElementById('shot-when'),
+      back = document.getElementById('shot-back'), hint = document.getElementById('shot-hint');
+const latest = {src: shot.getAttribute('src'), when: when.textContent};
+let past = false;                     // an earlier image is on screen: a new measure must not reload the page
+const dmy = t => new Date(t).toLocaleString('fr-FR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
+function showMeasure(p) {
+  if (!p.image) {
+    hint.hidden = false;
+    hint.textContent = p.status === 'no_data' ? 'Pas d\u2019image : la caméra ne répondait pas.' : 'Image effacée : elle a plus de 24 h.';
+    return;
+  }
+  shot.src = MEDIA + encodeURIComponent(p.image); shot.hidden = false;
+  document.getElementById('shot-none')?.remove();
+  when.textContent = `Image ${p.captured ? 'prise à ' + dmy(p.captured) + ', ' : ''}analysée à ${hhmm(p.t)} · ${p.total} personnes`;
+  back.hidden = false; hint.hidden = true; past = true;
+}
+back.addEventListener('click', () => {
+  if (latest.src) shot.src = latest.src;
+  when.textContent = latest.when; back.hidden = true; hint.hidden = false;
+  hint.textContent = 'Cliquez sur la courbe pour revoir une image des dernières 24 h'; past = false;
+  refresh();
+});
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const hhmm = t => new Date(t).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
 function draw(s) {
@@ -115,16 +137,22 @@ function draw(s) {
       pointRadius: s.map(p => p.alert ? 4 : 0), pointBackgroundColor: css('--alert'), pointBorderColor: css('--alert'),
       segment: {borderColor: c => s[c.p1DataIndex].alert ? css('--alert') : css('--data')}},
   ]};
-  const opts = {animation: false, maintainAspectRatio: false, plugins: {legend: {display: false}},
+  const opts = {animation: false, maintainAspectRatio: false,
+    interaction: {mode: 'index', intersect: false},
+    plugins: {legend: {display: false}, tooltip: {filter: i => i.raw !== null && i.raw !== undefined,
+      callbacks: {label: i => i.dataset.label === 'Pas de donnée' ? 'Pas de donnée' : `${i.dataset.label} : ${Math.round(i.raw)}`}}},
+    onClick: (e, els) => { if (els.length) showMeasure(window.daySeries[els[0].index]); },
+    onHover: (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : 'default'; },
     scales: {x: {ticks: {color: css('--muted'), maxTicksLimit: 8}, grid: {display: false}},
              y: {beginAtZero: true, suggestedMax: max, ticks: {color: css('--muted')}, grid: {color: css('--line')}}}};
+  window.daySeries = s;
   if (window.dayChart) { window.dayChart.data = data; window.dayChart.update(); }
   else window.dayChart = new Chart(document.getElementById('day'), {data, options: opts});
 }
 async function refresh() {
   try {
     const s = await (await fetch(`/api/cameras/${CAM}/series`)).json();
-    if (s.length && s[s.length - 1].id !== LAST) { location.reload(); return; }
+    if (s.length && s[s.length - 1].id !== LAST && !past) { location.reload(); return; }
     draw(s);
   } catch (e) { /* the page keeps the last drawing; the next tick retries */ }
 }
