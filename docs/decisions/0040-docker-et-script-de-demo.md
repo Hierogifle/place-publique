@@ -23,6 +23,11 @@ Le README promettait `docker compose up`. La CD publie une image sur ghcr.io dè
   - au clavier : c pour couper la source, r pour la rétablir, s pour l'état, q pour quitter ;
   - `--auto` fait toute la répétition seul et dit si le critère du palier 2 est tenu.
 
+## Sécurité (ajout après un relevé automatique)
+- **Exposition :** dans le conteneur, le service écoute sur toutes ses interfaces, ce qui est nécessaire pour être joint. `docker-compose.yml` ne le publie que sur 127.0.0.1. Un `docker run -p 5000:5000` l'exposerait au réseau, sans compte utilisateur.
+- **Mot de passe facultatif** (`FLOWVIEW_PASSWORD`) : quand il est posé, chaque page et chaque appel d'API le demandent (HTTP Basic). Romuald le choisit lui-même ; il n'est jamais versionné.
+- **Avertissement :** au démarrage, le service prévient s'il écoute au-delà de la machine sans mot de passe.
+
 ## Conséquences
 - **CI :** la tâche « docker build » construit désormais vraiment l'image, en quelques minutes.
 - **Publication :** l'image sera publiée sur ghcr.io au premier merge dans `main`. Elle ne contient ni image de webcam ni donnée.

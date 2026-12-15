@@ -17,6 +17,7 @@ docker compose up                                        # le service seul, http
 FLOWVIEW_ALLOW_LOCAL=1 docker compose --profile demo up  # avec la webcam simulée, à ajouter comme http://replay:8790/cam.jpg
 curl -X POST http://127.0.0.1:8790/off                   # couper la source ; /on pour la rétablir
 ```
+Le service n'a pas de comptes. Il reste publié sur 127.0.0.1. Avant de l'exposer sur un réseau, posez `FLOWVIEW_PASSWORD` : chaque page le demandera alors (→ [0040](decisions/0040-docker-et-script-de-demo.md)).
 
 **À la main :**
 ```bash

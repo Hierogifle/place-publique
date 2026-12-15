@@ -13,6 +13,8 @@ services:
     environment:
       # 1 only for the demo: lets the service fetch the replay container, which has a private address
       FLOWVIEW_ALLOW_LOCAL: "${FLOWVIEW_ALLOW_LOCAL:-0}"
+      # optional: every page then asks for this password (set it yourself, never commit it)
+      FLOWVIEW_PASSWORD: "${FLOWVIEW_PASSWORD:-}"
     restart: unless-stopped
 
   replay:

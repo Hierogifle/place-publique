@@ -1,5 +1,7 @@
 # FlowView service (step 2): front, inference API and scheduler in one process, CPU only.
 # Build: docker build -t flowview .      Run: docker compose up      (see docs/palier-2.md)
+# The service has no account system: publish the port on 127.0.0.1 only (docker run -p 127.0.0.1:5000:5000),
+# as docker-compose.yml does, or set FLOWVIEW_PASSWORD before exposing it on a network.
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \

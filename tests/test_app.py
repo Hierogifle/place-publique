@@ -173,3 +173,15 @@ def test_the_checked_address_is_the_one_used(monkeypatch):
     with pytest.raises(OSError):
         svc._get("http://example.org/cam.jpg", allow_local=False)
     assert calls == ["93.184.215.14"]
+
+
+def test_password_protects_everything_when_set(tmp_path):
+    import base64
+    app = create_app({"DB": tmp_path / "p.sqlite", "MEDIA": tmp_path / "m", "DETECTOR": FakeDetector(),
+                      "SCHEDULER": False, "PASSWORD": "test-only-value"})
+    c = app.test_client()
+    assert c.get("/").status_code == 401 and c.get("/api/cameras").status_code == 401
+    bad = base64.b64encode(b"x:wrong").decode()
+    assert c.get("/", headers={"Authorization": f"Basic {bad}"}).status_code == 401
+    good = base64.b64encode(b"x:test-only-value").decode()
+    assert c.get("/", headers={"Authorization": f"Basic {good}"}).status_code == 200
