@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Ajouter une caméra · FlowView{% endblock %}
+{% block body %}
+<main class="narrow"><section class="card">
+  <div class="card-h"><h2>Ajouter une caméra</h2><a class="btn" href="{{ url_for('dashboard') }}">Retour</a></div>
+  <form class="cam" method="post">
+    {% if error %}<p class="err" id="form-err">{{ error }}</p>{% endif %}
+    <label>Nom<input type="text" name="name" required value="{{ form.get('name', '') }}" placeholder="Arcabulle"></label>
+    <label>Adresse de l'image <span class="hint">Une URL qui renvoie une image JPEG ou PNG, interrogée à chaque mesure.</span>
+      <input type="url" name="url" required value="{{ form.get('url', '') }}" placeholder="https://..." {% if error %}aria-describedby="form-err"{% endif %}></label>
+    <label>Emplacement<input type="text" name="location" value="{{ form.get('location', '') }}" placeholder="Arc 1800, front de neige"></label>
+    <label>Zones de comptage <span class="hint">Sans zones, on compte toute l'image.</span>
+      <select name="zones_key"><option value="">Toute l'image</option>
+      {% for k in zone_keys %}<option value="{{ k }}" {% if form.get('zones_key') == k %}selected{% endif %}>Zones v3 · {{ k }}</option>{% endfor %}
+      </select></label>
+    <fieldset><legend class="hint">Classes à compter</legend>
+      {% for c in classes %}<label><input type="checkbox" name="classes" value="{{ c }}" {% if c == 'personne' %}checked{% endif %}>{{ c }}</label>{% endfor %}
+    </fieldset>
+    <label>Intervalle entre deux mesures, en secondes<input type="number" name="interval_s" min="5" max="86400" value="{{ form.get('interval_s', 300) }}"></label>
+    <div><button class="btn primary" type="submit">Ajouter la caméra</button></div>
+  </form>
+</section></main>
+{% endblock %}

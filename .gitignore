@@ -35,3 +35,7 @@ venv/
 # Bases locales
 *.sqlite
 *.db
+
+# Service local (images analysées, base)
+data/app/
+data/reference/baseline/

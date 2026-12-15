@@ -84,22 +84,36 @@ def body_and_feet(box: list[float], height: int) -> tuple[tuple[float, float], t
     return (cx, (y0 + y1) / 2), (cx, min(y1, height - 1))
 
 
+def mostly_grey(crop, share: float = 0.98, tol: int = 6) -> bool:
+    """True if almost the whole tile is the grey outside every zone: nothing to detect there."""
+    small = crop.resize((max(1, crop.width // 8), max(1, crop.height // 8)))
+    px = list(small.getdata())
+    grey = sum(1 for p in px if all(abs(c - g) <= tol for c, g in zip(p[:3], GREY)))
+    return grey >= share * len(px)
+
+
 def is_grey(img, x: float, y: float, tol: int = 6) -> bool:
     px = img.getpixel((min(int(x), img.width - 1), min(int(y), img.height - 1)))
     return all(abs(c - g) <= tol for c, g in zip(px[:3], GREY))
 
 
-def run(paths: list[Path], weights: str, tile: int, overlap: float, conf: float, device: str) -> dict:
+def run(paths: list[Path], weights: str, tile: int, overlap: float, conf: float, device: str,
+        imgsz: int | None = None) -> dict:
+    """imgsz > tile enlarges each tile before detection (a second pass for small, far-away people)."""
     from PIL import Image
     from ultralytics import YOLO
 
     model = YOLO(weights)
-    result: dict = {"weights": weights, "tile": tile, "overlap": overlap, "conf": conf, "images": {}}
+    imgsz = imgsz or tile
+    result: dict = {"weights": weights, "tile": tile, "imgsz": imgsz, "overlap": overlap, "conf": conf, "images": {}}
     for i, path in enumerate(paths, 1):
         img = Image.open(path).convert("RGB")
         dets = []
         for x0, y0, x1, y1 in tiles(img.width, img.height, tile, overlap):
-            r = model.predict(img.crop((x0, y0, x1, y1)), imgsz=tile, conf=conf, device=device,
+            crop = img.crop((x0, y0, x1, y1))
+            if mostly_grey(crop):
+                continue
+            r = model.predict(crop, imgsz=imgsz, conf=conf, device=device,
                               classes=sorted(KEEP), verbose=False)[0]
             for b, c, k in zip(r.boxes.xyxy.tolist(), r.boxes.conf.tolist(), r.boxes.cls.tolist()):
                 if cut_by_tile(b, (x0, y0, x1, y1), img.size):
@@ -126,9 +140,10 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--overlap", type=float, default=0.25)
     ap.add_argument("--conf", type=float, default=0.20)
     ap.add_argument("--device", default="0")
+    ap.add_argument("--imgsz", type=int, default=None, help="detection size; above --tile, tiles are enlarged")
     a = ap.parse_args(argv[1:])
     paths = sorted(Path(a.images_dir).glob("*.jpg"))
-    res = run(paths, a.weights, a.tile, a.overlap, a.conf, a.device)
+    res = run(paths, a.weights, a.tile, a.overlap, a.conf, a.device, a.imgsz)
     Path(a.out).write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{sum(len(v) for v in res['images'].values())} points -> {a.out}")
     return 0

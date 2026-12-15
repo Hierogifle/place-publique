@@ -114,3 +114,31 @@ L'image témoin du 14/02/2026 à 12 h 05 (hors jeu de référence, fiche 0023) s
 - La règle du 19/11 reste valable : **toute personne dans une zone compte, même lointaine.**
 - **Où poser le point (03/12/2026, fiche [0032](decisions/0032-point-au-milieu-du-corps.md)) : au milieu du corps** de la personne, comme les points proposés par le modèle. La zone est calculée à partir des pieds, par le code.
 
+## 6. Correction par l'agent et limite de taille (03/12/2026)
+*Fiche [0033](decisions/0033-correction-de-la-seance-a-par-l-agent.md).*
+
+- Les 22 images restantes de la séance A ont été corrigées par l'agent ; ARC-08 et ARC-33 l'ont été par Romuald.
+- **Une personne de moins de 10 px de haut est marquée `incertain`.** En dessous, on ne la distingue plus d'un piquet ou d'un arbuste.
+- **Seuil proposé pour une zone analysable :** personne médiane d'au moins 15 px. Les zones plus lointaines sont une limite du projet, à redécouper (proposition dans [palier-1.md](palier-1.md)).
+
+## 7. Zones v3 dans CVAT (03/12/2026, pré-tracées le 14/12/2026)
+*Fiche [0034](decisions/0034-zones-v3-une-zone-une-decision.md).*
+
+**Ce que l'agent a fait :** les 12 polygones v3 sont pré-tracés dans la tâche **« Zones »** (projet « FlowView - zones »), sous une étiquette à part, **`zone_v3`**. Ils sont calculés à partir des zones v2 (union, découpe à la gare ou à la barrière), donc ils restent à l'intérieur des zones v2. L'attribut `nom` suit la convention v2 : `ARC-A1 Plateau du sommet…`, `GRZ-G1 …`, `MTB-M1 …`. Les zones v2 (étiquette `zone`) ne sont pas touchées.
+
+**Ce que Romuald fait :**
+1. Ouvrir la tâche « Zones ». Dans l'onglet **Labels** du panneau de droite, masquer `zone` (icône œil) pour ne voir que `zone_v3`.
+2. **Ajuster les bords** si besoin, sans sortir des zones v2 : la séance A n'a été corrigée que là.
+3. **Suivre les limites physiques** : barrière, gare, bord de piste, rupture de pente. Ne pas couper un groupe de personnes.
+4. **Zone en plusieurs morceaux** (A4, G1, G2) : un polygone par morceau, avec le même `nom`.
+5. **Enregistrer** (Ctrl+S). L'agent exporte ensuite `zone_v3` dans `configs/zones_lesarcs.json` (version 3).
+
+*Fait le 14/12/2026 : zones enregistrées sans retouche et exportées en version 3.*
+
+## 8. Comptage à l'aveugle des 10 images (14/12/2026)
+*Fiche [0035](decisions/0035-double-comptage-10-images.md).*
+
+- **Tâche CVAT :** « B - comptage à l'aveugle (10) », projet « FlowView - référence », 10 images grisées hors zones v3, **aucun point**.
+- **Règles :** celles du § 2 et du § 5 : un point au milieu du corps, toute personne dans une zone compte, même lointaine ; `incertain` en cas de doute.
+- **Ne pas ouvrir** la pré-annotation de ces 10 images avant d'avoir fini. L'agent ne regarde pas ce comptage avant d'avoir corrigé les siennes.
+- **Noter le temps passé** par image.

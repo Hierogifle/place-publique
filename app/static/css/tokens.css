@@ -1,0 +1,27 @@
+/* Design tokens, from .agents/design.md 3.8 (concept 04 v2 "Les Crêtes, vues du refuge"). */
+:root {
+  --bg: #f2efe9; --surface: #fbfaf7; --surface-2: #f5f2ec;
+  --ink: #2a2420; --muted: #6b625a; --line: #e3ded5;
+  --data: #1f3140; --data-2: #4b6273; --normal: #b9c6cf; --mist: #c9d3da;
+  --alert: #c8342a; --alert-soft: #f7e4e1; --alert-strong: #a52a21;
+  --font-ui: "Inter", system-ui, sans-serif;
+  --font-voice: "Alegreya", Georgia, serif;
+  --text-xs: .78rem; --text-sm: .8125rem; --text-base: .9375rem; --text-voice: 1.125rem;
+  --text-lg: 1.5rem; --text-xl: 2.125rem; --text-2xl: 3.25rem;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px; --space-8: 32px;
+  --radius-chip: 6px; --radius-ctl: 8px; --radius-card: 12px;
+  --shadow: 0 1px 2px rgba(42, 36, 32, .06), 0 8px 24px rgba(42, 36, 32, .06);
+  --duration-fast: 150ms; --duration-base: 200ms; --duration-move: 900ms;
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+  --z-map-ui: 2; --z-sticky: 10; --z-grain: 20;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1a1512; --surface: #231d18; --surface-2: #2b241e;
+    --ink: #efe8dc; --muted: #b3a796; --line: #3a3029;
+    --data: #e1e9ee; --data-2: #9fb1bd; --normal: #5a6b78; --mist: #3b4852;
+    --alert: #ff6a58; --alert-soft: #3a211d; --alert-strong: #ff6a58;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25);
+  }
+}

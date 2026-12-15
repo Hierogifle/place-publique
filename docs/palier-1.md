@@ -8,13 +8,13 @@
 
 | Étape | Hypothèse | Mesure | Critère de passage | État |
 |---|---|---|---|---|
-| **1.1 Sources** | Il existe des images de **notre contexte** (vues de webcams de station, avec et sans foule, jour, nuit, météo variée), utilisables légalement pour un projet d'école | Liste des sources avec licence ou autorisation vérifiée ; couverture caméra × moment × météo × affluence | Au moins une source utilisable dans le cadre pédagogique (fiche 0021) qui couvre 3 caméras et des scènes chargées | **en cours** |
-| **1.2 Jeu de référence figé** | ≥ 100 images variées suffisent à mesurer l'erreur avec une précision utile | Nombre d'images par strate ; doublons quasi identiques écartés (empreinte perceptuelle) | `data/reference/manifest.csv` versionné (fichier, source, date, licence, SHA-256) ; chaque strate ≥ 10 images ; plus jamais modifié | à faire |
-| **1.3 Seuil d'acceptabilité** | L'usage (niveaux d'affluence affichés, seuil d'alerte) fixe l'erreur tolérable | Écart entre deux niveaux d'affluence, par classe | Seuil écrit dans `docs/evaluation.md` et **commité avant le premier lancement de la baseline** : l'horodatage Git prouve qu'on ne l'a pas ajusté aux résultats | à faire |
-| **1.4 Vérité terrain** | On peut compter à la main de façon fiable | Guide de comptage (qui compte : personne partielle, sur un siège, au loin…) ; **10 images comptées deux fois** pour mesurer l'écart entre deux comptages | ≥ 50 images comptées par classe ; écart entre deux comptages < seuil de 1.3 | à faire |
-| **1.5 Baseline** | YOLO26n pré-entraîné (COCO), sans fine-tuning, atteint le seuil sur `person` | MAE, biais, erreur relative médiane, par classe et par tranche de densité ; en 640 puis 1280 px | Tableau produit par `notebooks/01_baseline.ipynb` ; comparaison avec le seuil | à faire |
-| **1.6 Analyse des erreurs** | Les erreurs ont des causes nommables (petite taille, foule serrée, contre-jour…) | Les 10 pires images, classées par cause | Une cause dominante identifiée et une piste pour le palier suivant | à faire |
-| **1.7 Reproductibilité** | Un clone vierge redonne le même tableau | Relance complète du notebook | Mêmes chiffres à la décimale près | à faire |
+| **1.1 Sources** | Il existe des images de **notre contexte** (vues de webcams de station, avec et sans foule, jour, nuit, météo variée), utilisables légalement pour un projet d'école | Liste des sources avec licence ou autorisation vérifiée ; couverture caméra × moment × météo × affluence | Au moins une source utilisable dans le cadre pédagogique (fiche 0021) qui couvre 3 caméras et des scènes chargées | ✅ faite |
+| **1.2 Jeu de référence figé** | ≥ 100 images variées suffisent à mesurer l'erreur avec une précision utile | Nombre d'images par strate ; doublons quasi identiques écartés (empreinte perceptuelle) | `data/reference/manifest.csv` versionné (fichier, source, date, licence, SHA-256) ; chaque strate ≥ 10 images ; plus jamais modifié | ✅ faite (240 images de référence) |
+| **1.3 Seuil d'acceptabilité** | L'usage (niveaux d'affluence affichés, seuil d'alerte) fixe l'erreur tolérable | Écart entre deux niveaux d'affluence, par classe | Seuil écrit dans `docs/evaluation.md` et **commité avant le premier lancement de la baseline** : l'horodatage Git prouve qu'on ne l'a pas ajusté aux résultats | ✅ faite (fiche 0026, avant tout modèle) |
+| **1.4 Vérité terrain** | On peut compter à la main de façon fiable | Guide de comptage (qui compte : personne partielle, sur un siège, au loin…) ; **10 images comptées deux fois** pour mesurer l'écart entre deux comptages | ≥ 50 images comptées par classe ; écart entre deux comptages < seuil de 1.3 | ✅ 240 images (`ground_truth.csv`) ; contrôle de 10 images par Romuald en cours (fiche 0037) |
+| **1.5 Baseline** | YOLO26n pré-entraîné (COCO), sans fine-tuning, atteint le seuil sur `person` | MAE, biais, erreur relative médiane, par classe et par tranche de densité ; en 640 puis 1280 px | Tableau produit par `notebooks/01_baseline.ipynb` ; comparaison avec le seuil | ✅ mesurée : image entière ❌ ; par tuiles, 3 seuils sur 5 |
+| **1.6 Analyse des erreurs** | Les erreurs ont des causes nommables (petite taille, foule serrée, contre-jour…) | Les 10 pires images, classées par cause | Une cause dominante identifiée et une piste pour le palier suivant | ✅ cause dominante : la taille |
+| **1.7 Reproductibilité** | Un clone vierge redonne le même tableau | Relance complète du notebook | Mêmes chiffres à la décimale près | ✅ détections identiques à la relance (12/12) |
 
 ---
 
@@ -191,3 +191,97 @@ Une pré-annotation de la séance A a été envisagée, puis abandonnée avant d
 - **Pourquoi le modèle « pointe les skis » :** le modèle détecte bien des personnes (classe COCO `person`). L'agent a placé le point en bas du cadre, au sol, pour décider de la zone, et sur un skieur ce point tombe sur les skis. Ce placement surprend à la correction et favorise les doublons.
 - **Lecture :** sur cette image, le modèle se trompe peu (2 fausses détections, 11 oublis dans une foule de plus de 400 personnes). Le problème vient du placement du point, pas de la détection.- **Décision de Romuald** (→ [0032](decisions/0032-point-au-milieu-du-corps.md)) : le point se pose au milieu du corps. Le modèle est relancé en gardant le cadre, et la zone est décidée par les pieds. Les 22 images non corrigées et ARC-03 sont pré-annotées à nouveau, ARC-08 ne change pas.
 
+### 2026-12-03 · 22 images corrigées par l'agent ; zones trop lointaines
+- **Décision de Romuald** (→ [0033](decisions/0033-correction-de-la-seance-a-par-l-agent.md)) : l'agent corrige les 22 images restantes. Les zones où les personnes sont trop petites deviennent une limite du projet, et les zones seront redécoupées.
+- **Résultat dans CVAT (tâche 4, vérifié) :**
+  - 1 446 → 1 886 points sur les 22 images : 29 suppressions, 28 doutes, 469 ajouts (237 sûrs, 232 incertains), 74 doublons écartés ;
+  - ARC-08 et ARC-33 inchangées ; tâche 4 : 2 516 points, tous `personne`, dont 260 incertains.
+- **Rappel du modèle :** il trouve bien les personnes proches. Il en manque beaucoup dans les foules serrées, sur les télésièges et sur les pentes lointaines. ARC-53 a reçu 174 ajouts pour 384 points.
+- **Fausses détections notables :** cabines, siège et poulie pris pour des véhicules, ombres de bosses, piquets, objets fixes qui reviennent au même pixel chaque jour sur Mont-Blanc.
+- **Limite mesurée :** en dessous de 10 px de haut, on ne distingue plus une personne d'un piquet. 8 zones de Grizzly et 1 d'Arcabulle sont dans ce cas (tableau dans la fiche 0033). 266 silhouettes de 3 à 6 px n'ont pas été ajoutées.
+
+### 2026-12-03 · Proposition de l'agent : zones v3, une zone = une décision (adoptée par Romuald → [0034](decisions/0034-zones-v3-une-zone-une-decision.md))
+**Principes proposés :**
+1. **Une zone répond à une question de l'exploitant** ([evaluation.md](evaluation.md) § 1) : faut-il ouvrir ou renforcer une remontée, envoyer du personnel au restaurant ou à l'accueil, prévenir les pisteurs ? Une zone qui ne sert à aucune décision n'est pas dessinée.
+2. **Lisible :** la personne médiane y mesure au moins 15 px. Mesuré sur les 24 images : au-dessus de 15 px, moins de 10 % de doutes ; sous 10 px, 30 à 90 %.
+3. **Bords sur des limites physiques** (barrière, filet, bord de piste damée, mur), jamais au milieu d'une foule. La zone reste décidée aux pieds, donc une personne n'est jamais comptée deux fois. L'image de correction est grisée avec une marge, pour voir la personne en entier.
+4. **Assez de monde pour mesurer :** des personnes sur au moins la moitié des images.
+5. **3 ou 4 zones par caméra**, pas 16.
+
+**Découpage proposé :**
+
+| Caméra | Zone v3 | Reprend (v2) | Décision servie |
+|---|---|---|---|
+| Arcabulle | A1 Plateau du sommet : sortie du Transarc, chalets | Z02 | accueil et personnel au sommet |
+| Arcabulle | A2 Télésiège Arcabulle : arrivée et ligne | Z07 | charge du télésiège |
+| Arcabulle | A3 Pistes proches (luge, devant la terrasse, sous la ligne) | Z05, Z06, Z13 | prévenir les pisteurs |
+| Arcabulle | A4 Pistes moyennes, en tendance seulement | Z04, Z15 (12 à 16 px) | tendance, sans chiffre précis |
+| Grizzly | G1 Télésiège Grizzly : abords de la gare et sièges | Z02 à droite de la gare + Z07 | ouvrir ou renforcer la remontée ; file qui ne se résorbe pas (I-03) |
+| Grizzly | G2 Front de neige, espace luge, piste devant la gare | Z02 à gauche de la gare + partie proche de Z15 | accueil, école de ski |
+| Grizzly | G3 Pente au-dessus de la gare | Z12 | skieurs qui arrivent vers la gare |
+| Mont-Blanc | M1 Replat devant la gare : sortie du télésiège, groupes | Z1, entre la barrière et la gare, sous la rupture de pente | sécurité et fluidité à la sortie |
+| Mont-Blanc | M2 Pistes : descente le long des filets et pente au-dessus | reste de Z1 | prévenir les pisteurs |
+
+**Révision du 03/12 après tracé sur les images** (`scratchpad/v3/v3_*.jpg`, hors Git) :
+- **Arcabulle :** la terrasse n'est pas identifiable sur l'image ; le plateau est surtout la sortie du Transarc. A1 reprend donc tout Z02 au lieu d'un découpage terrasse / arrivée. A1 concentre 62 % des personnes d'Arcabulle.
+- **Grizzly :** la foule qui attend le télésiège est à droite de la gare, dans Z02 et non dans Z07. G1 prend cette partie ; la gare elle-même n'est dans aucune zone.
+- **Mont-Blanc :** la ligne descend vers la vallée depuis la gare : c'est une **arrivée** (confirmé par Romuald le 03/12). Pas de file visible : M1 devient le replat de sortie, coupé à la barrière (côté gauche) et à la rupture de pente (en haut).
+
+- **Abandonnées :** les zones lointaines ou vides (Arcabulle Z03, Z08 à Z12, Z14, Z16 ; Grizzly Z03 à Z06, Z08 à Z11, Z13, Z14, Z16, partie lointaine de Z15). Elles sont gardées dans la v2 pour l'historique et citées comme limite.
+- **Coût d'annotation nul si les zones v3 restent à l'intérieur des zones v2 :** la correction porte sur l'image entière et la zone est calculée par le code. Il suffit de redessiner, sans recorriger.
+- **La règle du 19/11 reste vraie :** toute personne dans une zone compte, même lointaine. Mais une zone n'est plus dessinée là où l'on ne peut pas voir les personnes.
+
+### 2026-12-14 · Zones v3 en place
+- **Dans CVAT :** 12 polygones pré-tracés par l'agent (étiquette `zone_v3`), enregistrés par Romuald sans retouche.
+- **Configuration :** `configs/zones_lesarcs.json` version 3 : 9 zones, chacune avec sa décision ; 23 tests passent.
+- **Séance A recomptée** (tableau dans la fiche [0034](decisions/0034-zones-v3-une-zone-une-decision.md)) : toutes les zones v3 sont lisibles (personne médiane ≥ 15 px) ; 15 % des points tombent hors v3, dans les zones lointaines abandonnées. GRZ-G3 a 33 % de points incertains, à surveiller.
+- **Suite :** pré-annoter les 270 images en ne gardant que les zones v3, puis corriger.
+
+### 2026-12-14 · Séance B lancée
+- **216 images** (240 de référence moins les 24 de la séance A), grisées hors zones v3 (`data/reference/sessions/B_reference/`), pré-annotées par YOLO26x en tuiles.
+- **10 images comptées deux fois** (→ [0035](decisions/0035-double-comptage-10-images.md)) : tirage stratifié par caméra et affluence, de jour, graine 20261214 (`data/reference/double_count.csv`). Romuald les compte à l'aveugle, dans une tâche CVAT sans points.
+- **Pré-annotation terminée :** 14 345 personnes proposées sur 216 images (plus 20 véhicules ou animaux), dont 2 856 à confiance < 0,4. Par zone : A1 7 373, A2 830, A3 1 130, A4 1 519, G1 470, G2 309, G3 75, M1 1 252, M2 1 338. Hauteur médiane ≥ 17 px dans toutes les zones ; A4 et G3 ont 11 à 13 % de personnes sous 10 px. Les images de nuit sont presque vides (0 à 2 personnes), comme attendu.
+
+
+### 2026-12-14 · Séance B corrigée
+- **216 images corrigées par l'agent** (→ [0036](decisions/0036-correction-de-la-seance-b-par-l-agent.md)) : 15 664 points, dont 15 657 personnes (1 076 `incertain`) et 7 chiens.
+- **La 2e passe compte :** tuiles de 640 px agrandies à 1 280, confiance 0,10. Elle a trouvé 841 personnes sûres que la 1re passe ratait, surtout dans les foules d'A1 et en A4.
+- **Sous-comptage résiduel estimé :** environ 220 personnes sûres parmi les candidats faibles non ajoutés à Arcabulle. Le double comptage de Romuald (10 images, tâche CVAT 5) mesurera le reste.
+- **Zones à trancher :** G3 a 52 % d'incertains ; A4 en a 24 %, juste sous le seuil d'un quart.
+- **Contrôle à la place du comptage à l'aveugle** (→ [0037](decisions/0037-controle-des-points-au-lieu-du-comptage-a-l-aveugle.md)) : Romuald contrôle les points de l'agent sur les 10 images tirées au sort (tâche CVAT 6). L'écart mesuré sera un minimum, à cause du biais d'ancrage.
+
+### 2026-12-14 · Étapes 1.5 à 1.7 : la baseline
+- **Vérité terrain :** `data/reference/ground_truth.csv` (versionné), 240 images, 17 731 personnes dans les zones v3, dont 1 194 `incertain` (comptées comme des personnes). Une ligne par image et par zone.
+- **Notebook :** `notebooks/01_baseline.ipynb` (`scripts/make_baseline_notebook.py` le régénère). Modèle `yolo26n.pt` (COCO), seuil de confiance 0,25 fixé avant les résultats. Une détection compte dans la zone de ses pieds.
+- **Défaut trouvé en route** (→ [0039](decisions/0039-zones-en-plusieurs-morceaux-grisees-par-erreur.md)) : des morceaux de zones étaient grisés pendant l'annotation de la séance B. La comparaison se fait sur ce qui a été annoté.
+
+**Résultat face au seuil** (162 images de jour avec au moins 5 personnes, 31 avec moins, 47 de nuit) :
+
+| Configuration | S1 ≤ 20 % | S2 ≤ 1,5 | S3 entre ±10 % | S4 ≤ 25 % | S5 ≤ 0,5 |
+|---|---|---|---|---|---|
+| Image entière, 640 px (la baseline du plan) | 100 % ❌ | 0,97 ✅ | −96 % ❌ | 100 % ❌ | 0,17 ✅ |
+| Image entière, 1 280 px | 87 % ❌ | 0,94 ✅ | −82 % ❌ | 90 % ❌ | 0,57 ❌ |
+| **Tuiles de 1 280 px** | **18,7 % ✅** | **1,19 ✅** | **−15,6 % ❌** | **21,6 % ✅** | **1,06 ❌** |
+
+- **Baseline du plan :** échec net. Un panorama de 12 000 à 18 500 px réduit à 640 px laisse des personnes de quelques pixels : le modèle en rate 96 %.
+- **Par tuiles :** 3 seuils sur 5 sont tenus. Il reste un sous-comptage systématique (S3 : −16 %) et environ 1 fausse détection par image de nuit (S5).
+- **Balayage du seuil de confiance (indicatif) :** à 0,15, S1, S3 et S4 passent (10 %, +3 %, 11 %), mais S2 (3,5) et S5 (2,3) s'effondrent. Choisir ce seuil sur le jeu de référence serait optimiste, donc on garde 0,25.
+
+**Étape 1.6 · Analyse des erreurs.** La cause dominante est **la taille**.
+- **Rappel par hauteur de personne,** en tuiles : 11 % sous 10 px, 49 % de 10 à 20 px, 61 % de 20 à 40 px, 83 % de 40 à 80 px, 97 % au-delà.
+- **Corrélation de rang** entre l'erreur et la hauteur médiane des personnes d'une image : −0,49.
+- **Le sous-comptage suit les zones lointaines.** Rapport compté / vrai : A2 0,51, A3 0,58, A4 0,64, M2 0,73, A1 0,81 ; à l'inverse, M1 0,91, G1 0,94 et G2 1,00. Biais médian : de −23 à −30 % à Arcabulle, de −13 à −22 % à Mont-Blanc, environ 0 à Grizzly.
+- **Les 10 pires images en erreur relative** sont surtout des images à 5 ou 13 personnes, où quelques personnes de plus ou de moins pèsent lourd. S'y ajoutent ARC-53 (499 vraies, 271 comptées) et MTB-46 (60 vraies, 32 comptées), deux foules lointaines.
+- **Seconde cause :** les fausses détections de nuit (S5).
+- **Pistes pour la suite :**
+  - une deuxième passe sur des tuiles plus petites et agrandies (comme la 2e passe de la séance B, qui a trouvé 841 personnes de plus), ou un modèle plus grand par tuiles ;
+  - la nuit, un seuil plus haut ou aucune mesure hors exploitation.
+
+**Étape 1.7 · Reproductibilité.**
+- Les détections relancées de zéro sur 12 images tirées au hasard sont **identiques** au cache (12/12).
+- Le notebook se réexécute entièrement depuis le cache (`nbconvert --execute`).
+- Sans les images (hors Git, droits), un clone vierge ne peut pas relancer le modèle. Le manifeste donne leur source et leur empreinte.
+
+**Limites à dire dans le rapport :**
+- **Circularité :** la vérité terrain vient de YOLO26x par tuiles, corrigé par l'agent. Elle peut favoriser un modèle de la même famille. Le contrôle de 10 images par Romuald (fiche 0037) le mesure en partie.
+- **Seuils limites :** S1 et S2 passent de peu (18,7 % pour 20 % ; 1,19 pour 1,5).

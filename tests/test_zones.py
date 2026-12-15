@@ -51,3 +51,20 @@ def test_zones_are_listed_smallest_first():
 def test_config_has_the_three_reference_cameras():
     assert set(CAMS) == {"arcabulle", "grizzly", "mont-blanc"}
     assert all(len(z["polygon"]) >= 3 for c in CAMS.values() for z in c["zones"])
+
+
+def test_each_zone_serves_a_decision():
+    """v3 (ADR 0034): 2 to 4 zones per camera, each answering an operator question; a zone may have several parts."""
+    for cam in CAMS.values():
+        ids = {z["id"] for z in cam["zones"]}
+        assert 2 <= len(ids) <= 4
+        assert all(z.get("decision") for z in cam["zones"])
+        for zid in ids:
+            assert len({(z["name"], z["decision"]) for z in cam["zones"] if z["id"] == zid}) == 1
+
+
+def test_annotated_camera_keeps_last_part_of_each_zone():
+    from flowview.zones import annotated_camera
+    cam = {"image_size": [10, 10], "zones": [{"id": "A", "polygon": [[0, 0]]}, {"id": "B", "polygon": [[1, 1]]},
+                                             {"id": "A", "polygon": [[2, 2]]}]}
+    assert [z["polygon"] for z in annotated_camera(cam)["zones"]] == [[[1, 1]], [[2, 2]]]

@@ -15,11 +15,15 @@ Projet de Master 2 Data / IA (La Plateforme_, 2026). FlowView compte les personn
 - Pas de « visiteurs de la journée » ni de flux d'entrées / sorties : une image toutes les 5 minutes ne le permet pas.
 
 ## Démarrer
-*À venir avec le palier 2.* Objectif : depuis un clone vierge,
+Le service du palier 2 (détails et démo : [docs/palier-2.md](docs/palier-2.md)) :
 
 ```bash
-docker compose up
+pip install -r requirements.txt -r requirements-ml.txt
+python scripts/replay.py ARC --port 8790     # une webcam simulée à partir des images de référence
+FLOWVIEW_ALLOW_LOCAL=1 python -m app          # http://127.0.0.1:5000 ; la variable autorise la webcam locale du rejeu
 ```
+
+La baseline du palier 1 : `notebooks/01_baseline.ipynb` (vérité terrain : `data/reference/ground_truth.csv`). Tests : `pytest -q`.
 
 ## Organisation du dépôt
 ```
@@ -29,8 +33,13 @@ docs/             plan, décisions, journal, idées, fiche stations, récap du s
 sujet/            énoncé et support du kick-off
 veille.md         veille technique (8 questions)
 CONTRIBUTING.md   comment on travaille à deux (branches, PR, commits, déploiement)
+app/              service : inférence, base SQLite, planification, front Flask
+flowview/         comptage, zones, pré-annotation, évaluation
+notebooks/        01_baseline.ipynb (étapes 1.5 à 1.7)
+scripts/          rejeu d'une webcam, génération du notebook
+tests/            tests unitaires (pytest)
 ```
-Prévu : `app/` (service d'inférence, planification, front Flask), `notebooks/`, `scripts/`, `tests/`, `conformite.md`, `architecture.md`.
+Prévu : `conformite.md`, `architecture.md`, Docker.
 
 ## Documents clés
 | Document | Pour quoi |

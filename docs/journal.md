@@ -55,3 +55,19 @@ Points d'étape, du plus récent au plus ancien. Les **choix** et leur justifica
 - Tâche CVAT « A - pistes (points) » créée et pré-remplie : 2 118 points (331 comptés à la main, 1 787 proposés par le modèle) et la météo de 23 images. À corriger par Romuald.
 - Une seule classe pour les humains (→ [0031](decisions/0031-une-seule-classe-personne.md)) : skieur, snowboardeur et piéton fusionnés en `personne` (décision de Romuald, faute de temps) ; S6 supprimé. CVAT relabellisé sans perte, pré-annotation et étiquettes CVAT à jour. Abandon de l'attribut `tenue` proposé par l'agent.
 - Première image corrigée (ARC-08) : 50 des 52 points supprimés étaient des doublons, car le point du modèle était aux pieds, donc sur les skis. Point au milieu du corps, la zone restant décidée aux pieds (→ [0032](decisions/0032-point-au-milieu-du-corps.md)) ; pré-annotation relancée.
+- 22 images de la séance A corrigées par l'agent, à la demande de Romuald (→ [0033](decisions/0033-correction-de-la-seance-a-par-l-agent.md)) : 469 ajouts, 29 suppressions, 28 doutes ; ARC-08 et ARC-33 intactes. Zones trop lointaines (personnes sous 10 px, surtout sur Grizzly) notées comme limite du projet. Proposition de zones v3 « une zone = une décision » (3 ou 4 par caméra), à valider par Romuald. Zones v3 tracées sur une image par caméra ; Romuald confirme que la gare de Mont-Blanc est une arrivée (pas de file visible sur cette caméra), puis adopte les zones v3 (→ [0034](decisions/0034-zones-v3-une-zone-une-decision.md)).
+- Zones v3 pré-tracées par l'agent dans CVAT (tâche « Zones », étiquette `zone_v3`, 12 polygones calculés à partir des zones v2) ; Romuald ajuste les bords. Zones v2 intactes.
+- Zones v3 enregistrées par Romuald sans retouche ; `configs/zones_lesarcs.json` passe en version 3 (une décision par zone, test ajouté). Séance A recomptée par zone v3 : toutes les zones ≥ 15 px de hauteur médiane ; 15 % des points hors v3 (zones lointaines abandonnées) ; GRZ-G3 à 33 % d'incertains, à surveiller (→ [0034](decisions/0034-zones-v3-une-zone-une-decision.md)).
+- Pré-annotation lancée sur les 216 images de référence restantes, grisées hors zones v3. Romuald comptera 10 images tirées au sort à l'aveugle, sans pré-annotation, pour contrôler la vérité terrain corrigée par l'agent (→ [0035](decisions/0035-double-comptage-10-images.md)).
+- Séance B corrigée par l'agent, à la demande de Romuald (→ [0036](decisions/0036-correction-de-la-seance-b-par-l-agent.md)).
+  - **Bilan :** 14 365 points avant, 15 664 après ; 140 supprimés ; 841 personnes sûres et 598 incertaines ajoutées grâce à une deuxième passe du modèle sur des tuiles plus petites.
+  - **Même méthode pour les 10 images du double comptage,** pour que la comparaison avec le comptage de Romuald reste honnête.
+  - **CVAT :** tâche 6, résultat vérifié point par point.
+  - **À trancher :** G3 (52 % d'incertains) et A4 (24 %).
+- Romuald choisit de contrôler les points de l'agent plutôt que de compter à l'aveugle (→ [0037](decisions/0037-controle-des-points-au-lieu-du-comptage-a-l-aveugle.md)) : il contrôle les 10 images tirées au sort, dans la tâche CVAT 6.
+- Baseline mesurée (étapes 1.5 à 1.7, `notebooks/01_baseline.ipynb`).
+  - **Image entière :** YOLO26n rate 96 % des personnes en 640 px.
+  - **Par tuiles de 1 280 px :** 3 seuils sur 5 tenus. Il reste un sous-comptage de 16 % et des fausses détections de nuit.
+  - **Cause dominante :** la taille des personnes lointaines.
+  - **Défaut trouvé en route** (→ [0039](decisions/0039-zones-en-plusieurs-morceaux-grisees-par-erreur.md)) : des morceaux de zones grisés à la séance B.
+- Service du palier 2 codé (→ [0038](decisions/0038-service-du-palier-2.md)) : API, SQLite, planification, front, alerte et rejeu. Une caméra a été ajoutée depuis l'interface, avec le vrai modèle.
