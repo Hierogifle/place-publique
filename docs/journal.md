@@ -71,3 +71,4 @@ Points d'étape, du plus récent au plus ancien. Les **choix** et leur justifica
   - **Cause dominante :** la taille des personnes lointaines.
   - **Défaut trouvé en route** (→ [0039](decisions/0039-zones-en-plusieurs-morceaux-grisees-par-erreur.md)) : des morceaux de zones grisés à la séance B.
 - Service du palier 2 codé (→ [0038](decisions/0038-service-du-palier-2.md)) : API, SQLite, planification, front, alerte et rejeu. Une caméra a été ajoutée depuis l'interface, avec le vrai modèle.
+- Docker et démo en une commande (→ [0040](decisions/0040-docker-et-script-de-demo.md)) : `docker compose up` lance le service ; `docker compose --profile demo up` y ajoute la webcam simulée ; `python scripts/demo.py` lance toute la démo. Les deux ont été testés.

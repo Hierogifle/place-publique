@@ -15,15 +15,11 @@ Projet de Master 2 Data / IA (La Plateforme_, 2026). FlowView compte les personn
 - Pas de « visiteurs de la journée » ni de flux d'entrées / sorties : une image toutes les 5 minutes ne le permet pas.
 
 ## Démarrer
-Le service du palier 2 (détails et démo : [docs/palier-2.md](docs/palier-2.md)) :
-
 ```bash
-pip install -r requirements.txt -r requirements-ml.txt
-python scripts/replay.py ARC --port 8790     # une webcam simulée à partir des images de référence
-FLOWVIEW_ALLOW_LOCAL=1 python -m app          # http://127.0.0.1:5000 ; la variable autorise la webcam locale du rejeu
+docker compose up                 # FlowView sur http://127.0.0.1:5000, puis « Ajouter une caméra »
+python scripts/demo.py            # la démo du palier 2 en une commande (webcam simulée + service)
 ```
-
-La baseline du palier 1 : `notebooks/01_baseline.ipynb` (vérité terrain : `data/reference/ground_truth.csv`). Tests : `pytest -q`.
+Détails, options et démo avec Docker : [docs/palier-2.md](docs/palier-2.md). La baseline du palier 1 : `notebooks/01_baseline.ipynb` (vérité terrain : `data/reference/ground_truth.csv`). Tests : `pytest -q`.
 
 ## Organisation du dépôt
 ```
@@ -36,10 +32,11 @@ CONTRIBUTING.md   comment on travaille à deux (branches, PR, commits, déploiem
 app/              service : inférence, base SQLite, planification, front Flask
 flowview/         comptage, zones, pré-annotation, évaluation
 notebooks/        01_baseline.ipynb (étapes 1.5 à 1.7)
-scripts/          rejeu d'une webcam, génération du notebook
+scripts/          démo en une commande, rejeu d'une webcam, génération du notebook
 tests/            tests unitaires (pytest)
 ```
-Prévu : `conformite.md`, `architecture.md`, Docker.
+Dockerfile, docker-compose.yml : le service en conteneur (profil `demo` : avec la webcam simulée).
+Prévu : `conformite.md`, `architecture.md`.
 
 ## Documents clés
 | Document | Pour quoi |

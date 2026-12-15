@@ -3,12 +3,27 @@
 **Critère de validation (plan) :** on ajoute une webcam depuis l'interface, puis on obtient une série temporelle d'au moins 48 points. On coupe la source : le système continue, et le trou est visible.
 
 ## Lancer
+
+**La démo en une commande** (Python local, GPU si disponible) :
+```bash
+python scripts/demo.py           # webcam simulée + service ; on ajoute la caméra dans la page, puis c / r / s / q au clavier
+python scripts/demo.py --auto    # répétition : ajoute la caméra, coupe la source à 30 mesures, rétablit, s'arrête à 50
+```
+Chaque lancement repart d'une base vide (`data/demo/`, hors Git ; `--keep` pour la garder). L'adresse à saisir dans la page est `http://127.0.0.1:8790/cam.jpg`.
+
+**Avec Docker** (processeur seul, moins de 30 s par mesure) :
+```bash
+docker compose up                                        # le service seul, http://127.0.0.1:5000
+FLOWVIEW_ALLOW_LOCAL=1 docker compose --profile demo up  # avec la webcam simulée, à ajouter comme http://replay:8790/cam.jpg
+curl -X POST http://127.0.0.1:8790/off                   # couper la source ; /on pour la rétablir
+```
+
+**À la main :**
 ```bash
 pip install -r requirements.txt -r requirements-ml.txt
-python scripts/replay.py ARC --port 8790        # webcam simulée : les 80 images d'Arcabulle, dans l'ordre
-FLOWVIEW_ALLOW_LOCAL=1 python -m app             # http://127.0.0.1:5000 ; la variable autorise la webcam locale du rejeu
+python scripts/replay.py ARC --port 8790
+FLOWVIEW_ALLOW_LOCAL=1 python -m app
 ```
-Dans l'interface, on ajoute la caméra `http://127.0.0.1:8790/cam.jpg` (zones v3 « arcabulle », intervalle de 10 s pour la démo). Pour couper la source : `curl -X POST http://127.0.0.1:8790/off` ; pour la rétablir : `curl -X POST http://127.0.0.1:8790/on`.
 
 ## Ce qui est en place (→ [0038](decisions/0038-service-du-palier-2.md))
 | Exigence du sujet | Où |
@@ -44,3 +59,7 @@ Dans l'interface, on ajoute la caméra `http://127.0.0.1:8790/cam.jpg` (zones v3
 - Une authentification, avant toute exposition sur un réseau (la protection CSRF est faite).
 - Le branchement sur une vraie webcam en direct (fiche 0024 : seulement les images chargées par le lecteur officiel).
 - La veille Q4.
+
+### 2026-12-15 · Docker et démo en une commande (→ [0040](decisions/0040-docker-et-script-de-demo.md))
+- **Image construite et lancée avec `docker compose --profile demo up`** : la caméra du rejeu a été ajoutée, et les 4 premières mesures sont réussies (0, 124, 73 et 153 personnes), identiques au service local. Elle pèse 2,6 Go, avec PyTorch pour processeur seul.
+- **Répétition de `scripts/demo.py --auto`, en version courte :** 8 mesures réussies et 3 « pas de donnée » pendant la coupure ; le service, la webcam et la base sont lancés puis arrêtés proprement.

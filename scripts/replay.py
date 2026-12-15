@@ -2,7 +2,8 @@
 
 Each GET /cam.jpg returns the next image in shooting order, with its shooting time in the
 X-Capture-Time header (UTC). POST /off makes the source fail (HTTP 503) until POST /on: this is how the
-demo cuts the source and shows the gap. Images stay on this machine (127.0.0.1 only).
+demo cuts the source and shows the gap. Images stay on this machine (127.0.0.1 by default; --host 0.0.0.0
+only inside the Docker network of the demo).
 
     python scripts/replay.py ARC --port 8790        # then add http://127.0.0.1:8790/cam.jpg in FlowView
 """
@@ -80,13 +81,15 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("prefix", help="camera prefix: ARC, GRZ or MTB")
     ap.add_argument("--port", type=int, default=8790)
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--images", default=str(IMAGES), help="folder of the reference images")
     ap.add_argument("--no-loop", action="store_true")
     a = ap.parse_args()
-    files = playlist(a.prefix)
+    files = playlist(a.prefix, Path(a.images))
     if not files:
-        raise SystemExit(f"no image {a.prefix}-*.jpg in {IMAGES}")
-    print(f"{len(files)} images, http://127.0.0.1:{a.port}/cam.jpg", flush=True)
-    http.server.ThreadingHTTPServer(("127.0.0.1", a.port), handler(Replay(files, not a.no_loop))).serve_forever()
+        raise SystemExit(f"no image {a.prefix}-*.jpg in {a.images}")
+    print(f"{len(files)} images, http://{a.host}:{a.port}/cam.jpg", flush=True)
+    http.server.ThreadingHTTPServer((a.host, a.port), handler(Replay(files, not a.no_loop))).serve_forever()
 
 
 if __name__ == "__main__":

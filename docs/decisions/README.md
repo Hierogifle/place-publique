@@ -51,6 +51,7 @@ Chaque choix structurant du projet est consigné ici **au moment où il est pris
 | [0037](0037-controle-des-points-au-lieu-du-comptage-a-l-aveugle.md) | 2026-12-14 | Romuald contrôle les points de l'agent sur les 10 images tirées au sort, au lieu de les compter à l'aveugle ; modifie 0035 | Acceptée |
 | [0038](0038-service-du-palier-2.md) | 2026-12-14 | Service du palier 2 : Flask + APScheduler + SQLite, YOLO26n par tuiles, alerte à 1,5 × la normale et + 5 personnes | Acceptée (architecture proposée par l'agent) |
 | [0039](0039-zones-en-plusieurs-morceaux-grisees-par-erreur.md) | 2026-12-14 | Des morceaux de zones grisés par erreur à la séance B ; comparaison sur ce qui a été annoté | Acceptée (correctif proposé par l'agent) |
+| [0040](0040-docker-et-script-de-demo.md) | 2026-12-15 | Le service en conteneur (CPU, profil `demo`) et la démo en une commande (`scripts/demo.py`) | Acceptée (réglages proposés par l'agent) |
 | [0028](0028-chacun-sa-branche-puis-branches-de-feature.md) | 2026-11-18 | Chacun sa branche (`Romuald`, `Olivier`) pendant le développement, branches de feature ensuite ; corrige 0017 | Acceptée |
 
 ## Modèle
