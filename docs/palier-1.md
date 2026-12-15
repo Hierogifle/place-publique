@@ -302,3 +302,11 @@ Une pré-annotation de la séance A a été envisagée, puis abandonnée avant d
 - **Marge vérifiée :** +7,5 % à Arcabulle, +23 % à Grizzly, +6,6 % à Mont-Blanc, très majoritairement de vraies personnes.
 - **Seuil de Grizzly :** sans G3, la règle de réglage choisit 0,25. **Romuald l'adopte.** G1 et G2 passent à 8 % d'erreur médiane.
 - **Moitié test, nouveau réglage :** S1 8,1 %, S2 1,13, S3 +0,8 %, S4 9,4 %, S5 0,22. Les cinq seuils tiennent. S2 de Grizzly (1,4) est à surveiller.
+
+### 2026-12-15 · Étape 1.9 : statistiques du comptage (→ [0043](decisions/0043-statistiques-du-comptage.md))
+- **Notebook `02_statistiques` :** compté contre vrai, Bland-Altman, intervalles par bootstrap sur S1 à S5, Wilcoxon apparié, statistiques par zone, matrice zone vraie × zone attribuée, précision, rappel et F1, courbe précision-rappel, cartes des erreurs, robustesse.
+- **Incertitude :** les cinq seuils tiennent. S2 seul n'est pas assuré à 95 % (intervalle jusqu'à 1,87, sur 15 images).
+- **Accord :** Spearman 0,995, R² sur y = x 0,98. Une image isolée peut se tromper de ±30 % (limites de Bland-Altman).
+- **Gain de l'étape 1.8 démontré :** l'erreur médiane passe de 16,7 % à 8,1 %, avec p = 4·10⁻⁵.
+- **Erreurs :** ce sont des oublis de petites personnes (rappel de 43 % sous 10 px) et des fausses détections fixes, pas des erreurs de zone (3 sur 6 228).
+

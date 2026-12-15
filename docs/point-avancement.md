@@ -92,13 +92,12 @@ Chaque étape part d'une hypothèse, a une mesure, et se juge sur les seuils S1 
 | **3 529 images annotées gardées** (682 Mo dans `data/app/media`) | Elles sont floutées, mais le sujet dit de ne garder que la dernière image, jamais archivée. Il faut une règle de conservation |
 | **Temps de calcul dans Docker avec le nouveau réglage non mesuré** 🔎 | Avec l'ancien, une mesure prenait moins de 30 s sur processeur. Les tuiles agrandies coûteront plus |
 | **Pas de validation sur une webcam en direct** | Prévue au plan (jeu « terrain » séparé), pour montrer que le modèle tient hors du jeu de référence |
-| **Pas de statistiques de localisation ni de graphiques** | Le notebook donne des tableaux, mais pas encore de preuves visuelles ni de tests statistiques (voir § 5, priorité 1) |
 
 ## 5. Ce qui reste à faire, par priorité
 
 ### Priorité 1 · Ce que la note et la soutenance exigent
 1. **Commiter et ouvrir la PR de l'étape 1.8**, le travail en cours sur la branche `feat/palier-1-seuils`.
-2. **Notebook `02_statistiques`, avec des graphiques et des tests :**
+2. ✅ **Fait le 2026-12-15 (fiche 0043) :** notebook `02_statistiques`, avec des graphiques et des tests. Il reste des images presque vides à ajouter pour assurer S2. Le plan d'origine :
    - **Comptage, image par image et zone par zone :**
      - nuage « compté contre vrai » avec la droite y = x ;
      - corrélations de Pearson et de Spearman, et R² ;

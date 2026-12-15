@@ -54,6 +54,7 @@ Chaque choix structurant du projet est consigné ici **au moment où il est pris
 | [0040](0040-docker-et-script-de-demo.md) | 2026-12-15 | Le service en conteneur (CPU, profil `demo`) et la démo en une commande (`scripts/demo.py`) | Acceptée (réglages proposés par l'agent) |
 | [0041](0041-tuiles-agrandies-et-seuils-par-camera.md) | 2026-12-15 | Tuiles de 640 px agrandies et seuils par caméra (réglés sur une moitié, jugés sur l'autre) ; S5 mesuré en excès sur le nombre vrai | Acceptée pour S5 ; réglages proposés par l'agent (Grizzly modifié par 0042) |
 | [0042](0042-zones-v3-marge-et-statut-mesure.md) | 2026-12-15 | Zones v3 gardées, marge d'une personne, statut mesuré par zone (A2 en tendance, G3 retirée) ; seuil de Grizzly à 0,25 | Acceptée ; règles proposées par l'agent |
+| [0043](0043-statistiques-du-comptage.md) | 2026-12-15 | Statistiques du comptage : intervalles par bootstrap, tests de rangs, appariement hongrois (notebook 02) | Acceptée ; méthode proposée par l'agent |
 | [0028](0028-chacun-sa-branche-puis-branches-de-feature.md) | 2026-11-18 | Chacun sa branche (`Romuald`, `Olivier`) pendant le développement, branches de feature ensuite ; corrige 0017 | Acceptée |
 
 ## Modèle
