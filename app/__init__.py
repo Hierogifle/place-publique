@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import os
+import urllib.parse
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -35,6 +36,21 @@ def create_app(config: dict | None = None) -> Flask:
     if sched:
         sched.start()
     zone_keys = list(load_zones(ZONES_FILE))
+
+    @app.before_request
+    def refuse_cross_site_posts():
+        """CSRF: a page from another site must not drive this service through the user's browser.
+
+        Browsers send Sec-Fetch-Site and Origin on a POST; tools such as curl send neither and stay allowed."""
+        if request.method != "POST":
+            return
+        site = request.headers.get("Sec-Fetch-Site")
+        if site and site not in ("same-origin", "none"):
+            abort(403)
+        origin = request.headers.get("Origin")
+        if origin and urllib.parse.urlparse(origin).netloc != request.host:
+            abort(403)
+        return
 
     def overview() -> list[dict]:
         """Every camera with its series, last measure and state, sorted for the logbook."""

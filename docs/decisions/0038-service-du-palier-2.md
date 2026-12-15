@@ -50,5 +50,7 @@ Le palier 1 a sa vérité terrain (240 images). Le sujet demande un service de b
   - tout ce qui n'est pas http(s) ;
   - les noms qui résolvent vers une adresse locale, privée, de lien local ou réservée.
 - **Redirections et taille :** les redirections ne sont pas suivies, et une image ne peut pas dépasser 60 Mo.
+- **Connexion à l'adresse vérifiée** (ajout après un second relevé) : le service se connecte à l'adresse IP qu'il vient de vérifier, et le certificat HTTPS reste contrôlé sur le nom. Un nom de domaine ne peut donc pas changer d'adresse entre la vérification et la connexion (rebinding DNS). Aucun proxy n'est utilisé.
+- **CSRF :** un envoi de formulaire venu d'un autre site est refusé (en-têtes `Sec-Fetch-Site` et `Origin`).
 - **Rejeu local :** il n'est possible qu'avec `FLOWVIEW_ALLOW_LOCAL=1`, à poser explicitement pour la démo.
-- **Limites restantes :** le service écoute seulement sur 127.0.0.1. Il n'a ni authentification ni jeton CSRF sur les formulaires. C'est acceptable pour une démo locale, mais à faire avant toute exposition sur un réseau.
+- **Limite restante :** le service écoute seulement sur 127.0.0.1 et n'a pas d'authentification. Il faudra en ajouter une avant toute exposition sur un réseau.

@@ -41,6 +41,6 @@ Dans l'interface, on ajoute la caméra `http://127.0.0.1:8790/cam.jpg` (zones v3
 ### À faire
 - La station en 3D (design.md § 9), en dernier.
 - Docker (`docker compose up`).
-- Les tâches CSRF et d'authentification, avant toute exposition sur un réseau.
+- Une authentification, avant toute exposition sur un réseau (la protection CSRF est faite).
 - Le branchement sur une vraie webcam en direct (fiche 0024 : seulement les images chargées par le lecteur officiel).
 - La veille Q4.

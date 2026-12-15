@@ -142,3 +142,34 @@ def test_form_refuses_a_private_address(tmp_path):
                       "SCHEDULER": False, "ALLOW_LOCAL": False})
     r = app.test_client().post("/cameras/new", data={"name": "x", "url": "http://10.0.0.5/cam.jpg", "interval_s": "60"})
     assert r.status_code == 400 and "adresse locale ou privée" in r.get_data(as_text=True)
+
+
+def test_cross_site_posts_are_refused(app):
+    c = app.test_client()
+    data = {"name": "x", "url": "http://127.0.0.1:9/cam.jpg", "interval_s": "60"}
+    assert c.post("/cameras/new", data=data, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    assert c.post("/cameras/new", data=data, headers={"Origin": "https://evil.example"}).status_code == 403
+    assert c.post("/cameras/new", data=data, headers={"Origin": "http://localhost", "Sec-Fetch-Site": "same-origin"}
+                  ).status_code == 302
+    assert not [x for x in app.extensions["flowview"]["con"].execute("SELECT name FROM cameras") if x[0] != "x"]
+
+
+def test_the_checked_address_is_the_one_used(monkeypatch):
+    import app.service as svc
+    calls = []
+
+    class Conn:
+        def __init__(self, host, port, timeout):
+            calls.append(host)
+
+        def request(self, *a, **k):
+            raise OSError("stop here")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(svc.http.client, "HTTPConnection", Conn)
+    monkeypatch.setattr(svc, "check_url", lambda url, allow_local: "93.184.215.14")
+    with pytest.raises(OSError):
+        svc._get("http://example.org/cam.jpg", allow_local=False)
+    assert calls == ["93.184.215.14"]
