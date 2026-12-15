@@ -4,13 +4,24 @@ Run:  python -m app            (http://127.0.0.1:5000)
 """
 from __future__ import annotations
 
+import hmac
 import io
 import os
 import urllib.parse
 from datetime import UTC, datetime
 from pathlib import Path
 
-from flask import Flask, abort, jsonify, redirect, render_template, request, send_from_directory, url_for
+from flask import (
+    Flask,
+    Response,
+    abort,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    send_from_directory,
+    url_for,
+)
 from PIL import Image
 
 from app import db
@@ -36,6 +47,19 @@ def create_app(config: dict | None = None) -> Flask:
     if sched:
         sched.start()
     zone_keys = list(load_zones(ZONES_FILE))
+
+    password = app.config.get("PASSWORD", os.environ.get("FLOWVIEW_PASSWORD", ""))
+
+    @app.before_request
+    def require_password():
+        """With FLOWVIEW_PASSWORD set, every page and API call asks for it (HTTP Basic, any user name).
+
+        Without it the service must stay reachable from this machine only (docker-compose publishes on 127.0.0.1)."""
+        if not password:
+            return
+        auth = request.authorization
+        if not auth or not hmac.compare_digest((auth.password or "").encode(), password.encode()):
+            return Response("Mot de passe requis.", 401, {"WWW-Authenticate": 'Basic realm="FlowView", charset="UTF-8"'})
 
     @app.before_request
     def refuse_cross_site_posts():

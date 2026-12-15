@@ -1,0 +1,32 @@
+# docker compose up                     -> FlowView on http://127.0.0.1:5000 (add your cameras in the page)
+# docker compose --profile demo up      -> plus a simulated webcam replaying the Arcabulle reference images,
+#                                          to add in the page as http://replay:8790/cam.jpg
+# The reference images are not in Git (rights, ADR 0021): the demo profile reads them from data/reference/images.
+services:
+  flowview:
+    build: .
+    image: ghcr.io/hierogifle/place-publique:latest
+    ports:
+      - "127.0.0.1:5000:5000"          # reachable from this machine only
+    volumes:
+      - flowview-data:/data
+    environment:
+      # 1 only for the demo: lets the service fetch the replay container, which has a private address
+      FLOWVIEW_ALLOW_LOCAL: "${FLOWVIEW_ALLOW_LOCAL:-0}"
+      # optional: every page then asks for this password (set it yourself, never commit it)
+      FLOWVIEW_PASSWORD: "${FLOWVIEW_PASSWORD:-}"
+    restart: unless-stopped
+
+  replay:
+    profiles: ["demo"]
+    image: ghcr.io/hierogifle/place-publique:latest
+    command: ["python", "scripts/replay.py", "ARC", "--host", "0.0.0.0", "--port", "8790", "--images", "/images"]
+    volumes:
+      - ./data/reference/images:/images:ro
+    expose:
+      - "8790"
+    ports:
+      - "127.0.0.1:8790:8790"          # so that the source can be cut from this machine (POST /off, /on)
+
+volumes:
+  flowview-data:

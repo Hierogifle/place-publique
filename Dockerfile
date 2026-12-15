@@ -1,0 +1,32 @@
+# FlowView service (step 2): front, inference API and scheduler in one process, CPU only.
+# Build: docker build -t flowview .      Run: docker compose up      (see docs/palier-2.md)
+# The service has no account system: publish the port on 127.0.0.1 only (docker run -p 127.0.0.1:5000:5000),
+# as docker-compose.yml does, or set FLOWVIEW_PASSWORD before exposing it on a network.
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
+    FLOWVIEW_HOST=0.0.0.0 FLOWVIEW_PORT=5000 FLOWVIEW_DATA=/data YOLO_CONFIG_DIR=/tmp/ultralytics
+WORKDIR /srv
+
+# OpenCV (pulled by ultralytics) needs these two system libraries
+RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+# CPU build of PyTorch: about 10 times smaller than the default CUDA build
+RUN pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+COPY requirements.txt requirements-ml.txt ./
+RUN pip install -r requirements.txt ultralytics
+
+COPY flowview/ flowview/
+COPY app/ app/
+COPY configs/ configs/
+COPY scripts/replay.py scripts/replay.py
+
+# The detector weights are fetched once, at build time, from the official Ultralytics release
+RUN mkdir -p models && python -c "from ultralytics import YOLO; YOLO('models/yolo26n.pt')"
+
+RUN useradd --create-home flowview && mkdir -p /data && chown flowview /data
+USER flowview
+EXPOSE 5000
+VOLUME ["/data"]
+CMD ["python", "-m", "app"]

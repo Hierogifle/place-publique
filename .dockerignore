@@ -1,0 +1,15 @@
+.git
+.venv
+venv
+data
+models
+mlruns
+mlartifacts
+notebooks
+sujet
+docs
+.agents
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
