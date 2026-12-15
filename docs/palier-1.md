@@ -12,7 +12,7 @@
 | **1.2 Jeu de référence figé** | ≥ 100 images variées suffisent à mesurer l'erreur avec une précision utile | Nombre d'images par strate ; doublons quasi identiques écartés (empreinte perceptuelle) | `data/reference/manifest.csv` versionné (fichier, source, date, licence, SHA-256) ; chaque strate ≥ 10 images ; plus jamais modifié | ✅ faite (240 images de référence) |
 | **1.3 Seuil d'acceptabilité** | L'usage (niveaux d'affluence affichés, seuil d'alerte) fixe l'erreur tolérable | Écart entre deux niveaux d'affluence, par classe | Seuil écrit dans `docs/evaluation.md` et **commité avant le premier lancement de la baseline** : l'horodatage Git prouve qu'on ne l'a pas ajusté aux résultats | ✅ faite (fiche 0026, avant tout modèle) |
 | **1.4 Vérité terrain** | On peut compter à la main de façon fiable | Guide de comptage (qui compte : personne partielle, sur un siège, au loin…) ; **10 images comptées deux fois** pour mesurer l'écart entre deux comptages | ≥ 50 images comptées par classe ; écart entre deux comptages < seuil de 1.3 | ✅ 240 images (`ground_truth.csv`) ; contrôle de 10 images par Romuald en cours (fiche 0037) |
-| **1.5 Baseline** | YOLO26n pré-entraîné (COCO), sans fine-tuning, atteint le seuil sur `person` | MAE, biais, erreur relative médiane, par classe et par tranche de densité ; en 640 puis 1280 px | Tableau produit par `notebooks/01_baseline.ipynb` ; comparaison avec le seuil | ✅ mesurée : image entière ❌ ; par tuiles, 3 seuils sur 5 |
+| **1.5 Baseline** | YOLO26n pré-entraîné (COCO), sans fine-tuning, atteint le seuil sur `person` | MAE, biais, erreur relative médiane, par classe et par tranche de densité ; en 640 puis 1280 px | Tableau produit par `notebooks/01_baseline.ipynb` ; comparaison avec le seuil | ✅ mesurée : image entière ❌ ; par tuiles, 3 seuils sur 5 ; après l'étape 1.8, **les 5 seuils sur la moitié test** (fiche 0041) |
 | **1.6 Analyse des erreurs** | Les erreurs ont des causes nommables (petite taille, foule serrée, contre-jour…) | Les 10 pires images, classées par cause | Une cause dominante identifiée et une piste pour le palier suivant | ✅ cause dominante : la taille |
 | **1.7 Reproductibilité** | Un clone vierge redonne le même tableau | Relance complète du notebook | Mêmes chiffres à la décimale près | ✅ détections identiques à la relance (12/12) |
 
@@ -285,3 +285,20 @@ Une pré-annotation de la séance A a été envisagée, puis abandonnée avant d
 **Limites à dire dans le rapport :**
 - **Circularité :** la vérité terrain vient de YOLO26x par tuiles, corrigé par l'agent. Elle peut favoriser un modèle de la même famille. Le contrôle de 10 images par Romuald (fiche 0037) le mesure en partie.
 - **Seuils limites :** S1 et S2 passent de peu (18,7 % pour 20 % ; 1,19 pour 1,5).
+
+### 2026-12-15 · Étape 1.8 : S3 corrigé, S5 mesuré en excès (→ [0041](decisions/0041-tuiles-agrandies-et-seuils-par-camera.md))
+- **Méthode :** les seuils sont réglés sur une moitié des images et jugés sur l'autre moitié, jamais vue par le réglage.
+- **Détection :** tuiles de 640 px agrandies deux fois, et seulement là où il y a une zone. Le coût est de 5,4 s par image à Arcabulle, contre 3,9 s avant.
+- **Seuils :** un seuil par caméra le jour (Arcabulle 0,15, Grizzly 0,35, Mont-Blanc 0,20) et 0,35 hors des heures d'exploitation.
+- **Moitié test :** S1 10,1 % ✅, S2 1,36 ✅, S3 +0,3 % ✅, S4 13,5 % ✅.
+- **S5 :** l'ancien S5 échouait (1,96), parce que le crépuscule contient de vrais skieurs. **Romuald a décidé** de mesurer S5 en excès sur le nombre vrai : 0,30 ✅. Les cinq seuils passent sur la moitié test.
+- **Pré-enregistrement :** ce changement de formule vient après les résultats. Il est daté et motivé dans la fiche 0041, et l'ancienne mesure reste affichée.
+- **Causes trouvées :** le sous-comptage venait des skieurs lointains ; les faux positifs de Grizzly sont de petits conifères isolés sur la neige.
+- **Service :** il applique ces réglages (`configs/detector.json`) et compte exactement comme l'évaluation.
+
+### 2026-12-15 · Zones v3 gardées, marge et statut mesuré (→ [0042](decisions/0042-zones-v3-marge-et-statut-mesure.md))
+- **Romuald** écarte les zones v4 et garde ses zones v3 dessinées à la main, avec une marge d'une personne pour ceux qui débordent de la piste.
+- **Statut mesuré par zone :** 7 comptées, A2 en tendance (−23 %), G3 retirée (21 % des skieurs retrouvés, +84 % de biais). G3 n'entre plus dans le total du service ni dans l'évaluation.
+- **Marge vérifiée :** +7,5 % à Arcabulle, +23 % à Grizzly, +6,6 % à Mont-Blanc, très majoritairement de vraies personnes.
+- **Seuil de Grizzly :** sans G3, la règle de réglage choisit 0,25. **Romuald l'adopte.** G1 et G2 passent à 8 % d'erreur médiane.
+- **Moitié test, nouveau réglage :** S1 8,1 %, S2 1,13, S3 +0,8 %, S4 9,4 %, S5 0,22. Les cinq seuils tiennent. S2 de Grizzly (1,4) est à surveiller.

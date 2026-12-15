@@ -18,7 +18,7 @@ from pathlib import Path
 from statistics import mean, median
 
 from flowview.preannotate import cut_by_tile, mostly_grey, nms, tiles
-from flowview.zones import annotated_camera, load_zones, zone_of
+from flowview.zones import annotated_camera, load_zones, touches, without_removed, zone_bounds, zone_of
 
 IMAGES = Path("data/reference/images")
 CACHE = Path("data/reference/baseline")
@@ -28,12 +28,15 @@ CAMERA = {"ARC": "arcabulle", "GRZ": "grizzly", "MTB": "mont-blanc"}
 OPERATING = {"matin", "midi", "apres-midi"}          # S1 to S4; nuit and crepuscule go to S5
 CACHE_CONF = 0.05
 
-# name -> (weights, imgsz, tile or None)
+# name -> (weights, imgsz, tile or None, only the tiles that overlap a zone)
 CONFIGS = {
-    "yolo26n-640": ("models/yolo26n.pt", 640, None),
-    "yolo26n-1280": ("models/yolo26n.pt", 1280, None),
-    "yolo26n-tiles1280": ("models/yolo26n.pt", 1280, 1280),
+    "yolo26n-640": ("models/yolo26n.pt", 640, None, False),
+    "yolo26n-1280": ("models/yolo26n.pt", 1280, None, False),
+    "yolo26n-tiles1280": ("models/yolo26n.pt", 1280, 1280, False),
+    # small tiles enlarged twice: far-away people become twice as tall for the model (ADR 0041)
+    "yolo26n-tiles640x2": ("models/yolo26n.pt", 1280, 640, True),
 }
+BATCH = 16
 
 
 def detect(name: str, files: list[str], device: str = "0") -> dict:
@@ -41,22 +44,33 @@ def detect(name: str, files: list[str], device: str = "0") -> dict:
     from PIL import Image
     from ultralytics import YOLO
 
-    weights, imgsz, tile = CONFIGS[name]
+    weights, imgsz, tile, zones_only = CONFIGS[name]
     model = YOLO(weights)
-    out = {"config": name, "weights": weights, "imgsz": imgsz, "tile": tile, "conf": CACHE_CONF, "images": {}}
+    cams = load_zones(ZONES)
+    out = {"config": name, "weights": weights, "imgsz": imgsz, "tile": tile, "zones_only": zones_only,
+           "conf": CACHE_CONF, "images": {}}
     for i, f in enumerate(files, 1):
         img = Image.open(IMAGES / f).convert("RGB")
         dets = []
-        boxes = [(0, 0, img.width, img.height)] if tile is None else tiles(img.width, img.height, tile, 0.25)
-        for x0, y0, x1, y1 in boxes:
-            crop = img.crop((x0, y0, x1, y1))
-            if tile is not None and mostly_grey(crop):
+        windows = [(0, 0, img.width, img.height)] if tile is None else tiles(img.width, img.height, tile, 0.25)
+        if zones_only:
+            bounds = zone_bounds(cams[CAMERA[f[:3]]], img.size)
+            windows = [w for w in windows if touches(w, bounds)]
+        crops = []
+        for w in windows:
+            crop = img.crop(w)
+            if tile is not None and not zones_only and mostly_grey(crop):
                 continue
-            r = model.predict(crop, imgsz=imgsz, conf=CACHE_CONF, device=device, classes=[0], verbose=False)[0]
-            for b, c in zip(r.boxes.xyxy.tolist(), r.boxes.conf.tolist()):
-                if tile is not None and cut_by_tile(b, (x0, y0, x1, y1), img.size):
-                    continue
-                dets.append({"cls": 0, "conf": float(c), "box": [b[0] + x0, b[1] + y0, b[2] + x0, b[3] + y0]})
+            crops.append((w, crop))
+        for k in range(0, len(crops), BATCH if zones_only else 1):
+            chunk = crops[k:k + (BATCH if zones_only else 1)]
+            results = model.predict([c for _, c in chunk], imgsz=imgsz, conf=CACHE_CONF, device=device, classes=[0],
+                                    verbose=False)
+            for ((x0, y0, x1, y1), _), r in zip(chunk, results):
+                for b, c in zip(r.boxes.xyxy.tolist(), r.boxes.conf.tolist()):
+                    if tile is not None and cut_by_tile(b, (x0, y0, x1, y1), img.size):
+                        continue
+                    dets.append({"cls": 0, "conf": float(c), "box": [b[0] + x0, b[1] + y0, b[2] + x0, b[3] + y0]})
         if tile is not None:
             dets = nms(dets)
         out["images"][f] = [[round(v, 1) for v in d["box"]] + [round(d["conf"], 3)] for d in dets]
@@ -69,10 +83,11 @@ def load_gt(path: Path = GT) -> dict[str, dict]:
     img: dict[str, dict] = {}
     with open(path, encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
+    removed = {z["id"] for c in load_zones(ZONES).values() for z in c["zones"] if z.get("status") == "retirée"}
     for r in rows:
         d = img.setdefault(r["file"], {k: r[k] for k in ("file", "camera", "crowd_level", "moment", "session")}
                            | {"zones": {}, "true": 0, "incertain": 0})
-        if r["zone"] == "hors":
+        if r["zone"] == "hors" or r["zone"] in removed:     # removed zones are not counted (ADR 0042)
             continue
         d["zones"][r["zone"]] = int(r["personne"])
         d["true"] += int(r["personne"])
@@ -92,7 +107,7 @@ def count(dets: dict, gt: dict[str, dict], conf: float) -> dict[str, dict]:
         for x0, y0, x1, y1, c in boxes:
             if c < conf:
                 continue
-            cam = cams[CAMERA[f[:3]]]
+            cam = without_removed(cams[CAMERA[f[:3]]])
             if gt[f]["session"] == "B":
                 cam = annotated_camera(cam)    # compare on what was annotated (ADR 0039)
             z = zone_of(((x0 + x1) / 2, y1), cam, size)
@@ -116,14 +131,14 @@ def scores(gt: dict[str, dict], pred: dict[str, dict]) -> dict[str, float]:
         "S3 biais relatif moyen (≥ 5)": mean((pred[f]["pred"] - gt[f]["true"]) / gt[f]["true"] for f in big)
         if big else float("nan"),
         "S4 erreur relative médiane, haute": median(rel(high)) if high else float("nan"),
-        "S5 détections par image, nuit": mean(pred[f]["pred"] for f in night) if night else float("nan"),
+        "S5 détections en trop par image, hors exploitation": excess_off_hours(gt, pred),
         "n ≥ 5": len(big), "n < 5": len(small), "n haute": len(high), "n nuit": len(night),
     }
 
 
 THRESHOLDS = {"S1 erreur relative médiane (≥ 5)": (None, 0.20), "S2 MAE (< 5)": (None, 1.5),
               "S3 biais relatif moyen (≥ 5)": (-0.10, 0.10), "S4 erreur relative médiane, haute": (None, 0.25),
-              "S5 détections par image, nuit": (None, 0.5)}
+              "S5 détections en trop par image, hors exploitation": (None, 0.5)}
 
 
 def passes(name: str, value: float) -> bool:
@@ -164,6 +179,78 @@ def median_height(truth: Path = Path("data/reference/sessions/B_reference_corrig
         hs = [p["box"][3] - p["box"][1] for p in pts if p["label"] == "personne"]
         out[f] = median(hs) if hs else float("nan")
     return out
+
+
+def union(*runs: dict) -> dict:
+    """Detections of several runs merged per image, duplicates removed by NMS (same rule as the tiles)."""
+    out = {"config": "+".join(r["config"] for r in runs), "images": {}}
+    for f in runs[0]["images"]:
+        dets = [{"cls": 0, "conf": b[4], "box": b[:4]} for r in runs for b in r["images"][f]]
+        out["images"][f] = [d["box"] + [d["conf"]] for d in nms(dets)]
+    return out
+
+
+def split(gt: dict[str, dict]) -> tuple[list[str], list[str]]:
+    """Two halves for tuning and testing: every other image within each camera x moment x crowd level."""
+    strata: dict[tuple, list[str]] = defaultdict(list)
+    for f in sorted(gt):
+        g = gt[f]
+        strata[(g["camera"], g["moment"], g["crowd_level"])].append(f)
+    tune, test = [], []
+    for fs in strata.values():
+        tune += fs[0::2]
+        test += fs[1::2]
+    return sorted(tune), sorted(test)
+
+
+def excess_off_hours(gt: dict[str, dict], pred: dict[str, dict]) -> float:
+    """S5 (ADR 0041): detections beyond the true count, per image outside opening hours."""
+    off = [f for f in pred if gt[f]["moment"] not in OPERATING]
+    return mean(max(0, pred[f]["pred"] - gt[f]["true"]) for f in off) if off else float("nan")
+
+
+GRID = [round(0.05 * k, 2) for k in range(3, 15)]
+
+
+def counted(dets: dict, gt: dict[str, dict], files: list[str], conf_of) -> dict[str, dict]:
+    """count() on some images, each with its own threshold conf_of(file)."""
+    sub = {"images": {f: dets["images"][f] for f in files}}
+    by_conf: dict[float, dict] = {}
+    out = {}
+    for f in files:
+        c = conf_of(f)
+        if c not in by_conf:
+            by_conf[c] = count(sub, gt, c)
+        out[f] = by_conf[c][f]
+    return out
+
+
+def detections_off_hours(gt: dict[str, dict], pred: dict[str, dict]) -> float:
+    """S5 before ADR 0041, kept for comparison: every detection outside opening hours, true people included."""
+    off = [f for f in pred if gt[f]["moment"] not in OPERATING]
+    return mean(pred[f]["pred"] for f in off) if off else float("nan")
+
+
+def tune(dets: dict, gt: dict[str, dict], files: list[str]) -> tuple[dict[str, float], float]:
+    """Thresholds chosen on these images only (ADR 0041).
+
+    Day, camera after camera: most of S1 to S4 passed, then smallest |S3|. Off hours: lowest threshold whose
+    excess (S5) stays within 0.5."""
+    s4 = list(THRESHOLDS)[:4]
+    conf: dict[str, float] = {}
+    for cam in ("ARC", "GRZ", "MTB"):
+        def key(c, cam=cam):
+            trial = conf | {cam: c}
+            fs = [f for f in files if f[:3] in trial and gt[f]["moment"] in OPERATING]
+            sc = scores(gt, counted(dets, gt, fs, lambda f: trial[f[:3]]))
+            return -sum(passes(n, sc[n]) for n in s4), abs(sc["S3 biais relatif moyen (≥ 5)"])
+        conf[cam] = min(GRID, key=key)
+    off = [c for c in GRID if excess_off_hours(gt, counted(dets, gt, files, lambda f, c=c: c)) <= 0.5]
+    return conf, (min(off) if off else GRID[-1])
+
+
+def conf_rule(conf: dict[str, float], conf_off: float, gt: dict[str, dict]):
+    return lambda f: conf[f[:3]] if gt[f]["moment"] in OPERATING else conf_off
 
 
 def main(argv: list[str]) -> int:

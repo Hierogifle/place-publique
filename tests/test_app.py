@@ -14,7 +14,7 @@ class FakeDetector:
     def __init__(self, n=3):
         self.n = n
 
-    def detect(self, img):
+    def detect(self, img, camera=None):
         return [("personne", 0.9, [10 + 20 * i, 10, 20 + 20 * i, 40]) for i in range(self.n)] + \
                [("voiture", 0.8, [200, 10, 260, 40])]
 
@@ -185,3 +185,31 @@ def test_password_protects_everything_when_set(tmp_path):
     assert c.get("/", headers={"Authorization": f"Basic {bad}"}).status_code == 401
     good = base64.b64encode(b"x:test-only-value").decode()
     assert c.get("/", headers={"Authorization": f"Basic {good}"}).status_code == 200
+
+
+def test_threshold_depends_on_camera_and_hour():
+    from datetime import datetime
+
+    from app.inference import threshold
+    cfg = {"conf": {"default": 0.25, "grizzly": 0.35}, "conf_off_hours": 0.4, "operating_hours": ["09:00", "16:30"]}
+    assert threshold("grizzly", datetime(2026, 2, 1, 10, 0), cfg) == 0.35
+    assert threshold("unknown", datetime(2026, 2, 1, 16, 29), cfg) == 0.25
+    assert threshold("grizzly", datetime(2026, 2, 1, 16, 30), cfg) == 0.4
+    assert threshold("grizzly", datetime(2026, 2, 1, 7, 0), cfg) == 0.4
+    assert threshold("grizzly", None, cfg) == 0.35
+
+
+def test_low_confidence_boxes_are_not_counted():
+    res = count(Image.new("RGB", (300, 60)), FakeDetector(3), ["personne"], conf=0.99)
+    assert res.counts["personne"] == 0
+
+
+def test_people_in_a_removed_zone_are_not_counted():
+    class OnSlopeAndAtStation:
+        def detect(self, img, camera=None):
+            w, h = img.size        # Grizzly at 1/10: G3 (removed) is the slope above, G1 the station area
+            return [("personne", 0.9, [0.9 * w - 3, 0.30 * h - 10, 0.9 * w + 3, 0.30 * h]),
+                    ("personne", 0.9, [0.9 * w - 3, 0.85 * h - 10, 0.9 * w + 3, 0.85 * h])]
+    res = count(Image.new("RGB", (1200, 244)), OnSlopeAndAtStation(), ["personne"], "grizzly", conf=0.5)
+    assert res.zones == {"GRZ-G1": 1}
+    assert res.total == 1

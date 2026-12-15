@@ -1,0 +1,10 @@
+{
+  "_doc": "Detector settings of the service, measured in ADR 0041 (thresholds tuned on half the reference set, checked on the other half); Grizzly retuned to 0.25 once G3 was removed (ADR 0042).",
+  "weights": "models/yolo26n.pt",
+  "tile": 640,
+  "imgsz": 1280,
+  "zones_only": true,
+  "conf": {"default": 0.25, "arcabulle": 0.15, "grizzly": 0.25, "mont-blanc": 0.2},
+  "conf_off_hours": 0.35,
+  "operating_hours": ["09:00", "16:30"]
+}

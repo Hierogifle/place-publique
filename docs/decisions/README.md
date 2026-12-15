@@ -37,7 +37,7 @@ Chaque choix structurant du projet est consigné ici **au moment où il est pris
 | [0023](0023-tirage-stratifie-du-jeu-de-reference.md) | 2026-11-18 | Jeu de référence tiré au sort, par strates, avant de voir les images | Acceptée (quotas modifiés par 0025) |
 | [0024](0024-collecte-scriptee-adresses-du-lecteur.md) | 2026-11-18 | Collecte scriptée, limitée aux images que le lecteur officiel charge lui-même | Acceptée |
 | [0025](0025-pre-annotation-et-taille-du-jeu.md) | 2026-11-18 | 3 × 80 images + contrôle 3 × 10 ; pré-annotation corrigée dans CVAT, biais d'ancrage mesuré | Acceptée |
-| [0026](0026-seuil-d-acceptabilite.md) | 2026-11-18 | Seuil d'acceptabilité du comptage (S1 à S5), fixé avant toute mesure | Acceptée (complétée par 0027) |
+| [0026](0026-seuil-d-acceptabilite.md) | 2026-11-18 | Seuil d'acceptabilité du comptage (S1 à S5), fixé avant toute mesure | Acceptée (complétée par 0027 ; S5 modifié par 0041) |
 | [0027](0027-huit-classes-et-seuils-par-classe.md) | 2026-11-18 | Huit classes comptées (skieur, snowboardeur, piéton, voiture, camion, bus, engin de neige, animal) et un seuil par classe | Acceptée ; personnes fusionnées par 0031 |
 | [0028](0028-zones-de-comptage-et-points.md) | 2026-11-19 | On compte dans des zones dessinées par caméra ; la séance A se fait par points | Acceptée ; zones remplacées par 0030 |
 | [0029](0029-seance-a-pre-annotee.md) | 2026-11-19 | Séance A pré-annotée par un modèle puis corrigée ; 3 découpes comptées sans aide servent de contrôle | Acceptée |
@@ -52,6 +52,8 @@ Chaque choix structurant du projet est consigné ici **au moment où il est pris
 | [0038](0038-service-du-palier-2.md) | 2026-12-14 | Service du palier 2 : Flask + APScheduler + SQLite, YOLO26n par tuiles, alerte à 1,5 × la normale et + 5 personnes | Acceptée (architecture proposée par l'agent) |
 | [0039](0039-zones-en-plusieurs-morceaux-grisees-par-erreur.md) | 2026-12-14 | Des morceaux de zones grisés par erreur à la séance B ; comparaison sur ce qui a été annoté | Acceptée (correctif proposé par l'agent) |
 | [0040](0040-docker-et-script-de-demo.md) | 2026-12-15 | Le service en conteneur (CPU, profil `demo`) et la démo en une commande (`scripts/demo.py`) | Acceptée (réglages proposés par l'agent) |
+| [0041](0041-tuiles-agrandies-et-seuils-par-camera.md) | 2026-12-15 | Tuiles de 640 px agrandies et seuils par caméra (réglés sur une moitié, jugés sur l'autre) ; S5 mesuré en excès sur le nombre vrai | Acceptée pour S5 ; réglages proposés par l'agent (Grizzly modifié par 0042) |
+| [0042](0042-zones-v3-marge-et-statut-mesure.md) | 2026-12-15 | Zones v3 gardées, marge d'une personne, statut mesuré par zone (A2 en tendance, G3 retirée) ; seuil de Grizzly à 0,25 | Acceptée ; règles proposées par l'agent |
 | [0028](0028-chacun-sa-branche-puis-branches-de-feature.md) | 2026-11-18 | Chacun sa branche (`Romuald`, `Olivier`) pendant le développement, branches de feature ensuite ; corrige 0017 | Acceptée |
 
 ## Modèle

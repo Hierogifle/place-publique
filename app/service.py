@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 from PIL import Image
 
 from app import db
-from app.inference import annotate, count
+from app.inference import annotate, count, threshold
 
 USER_AGENT = "FlowView-school-project/0.1 (Place Publique)"
 LOCAL_TZ = ZoneInfo("Europe/Paris")
@@ -123,7 +123,9 @@ def measure(con, detector, cam: dict, media_dir: Path, retries: int = RETRIES, w
     except RuntimeError as e:
         mid = db.add_measure(con, cam["id"], "no_data", error=str(e)[:300], attempts=retries, fetched_utc=fetched)
         return {"id": mid, "status": "no_data", "error": str(e)}
-    res = count(img, detector, cam["classes"], cam["zones_key"])
+    when = datetime.fromisoformat(captured or fetched)
+    when = (when if when.tzinfo else when.replace(tzinfo=UTC)).astimezone(LOCAL_TZ)
+    res = count(img, detector, cam["classes"], cam["zones_key"], threshold(cam["zones_key"], when))
     media_dir.mkdir(parents=True, exist_ok=True)
     name = f"cam{cam['id']}_{fetched.replace(':', '').replace('+', '_')}.jpg"
     annotate(img, res.boxes).save(media_dir / name, quality=85)
