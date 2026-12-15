@@ -89,3 +89,4 @@ Points d'étape, du plus récent au plus ancien. Les **choix** et leur justifica
   - retirée : G3, avec 21 % de skieurs retrouvés et un biais de +84 %.
 - Romuald : « Oui, applique ». Zones v3.1 en service (fiche 0042) : marge d'une personne autour de chaque zone, statut par zone, G3 hors du total, statuts affichés au tableau de bord. Sans G3, la règle de la fiche 0041 choisit 0,25 à Grizzly ; le service garde 0,35, à trancher par Romuald.
 - Romuald : « Oui, passe à 0,25 ». Seuil de jour de Grizzly à 0,25 (fiche 0042). Moitié test : S1 8,1 %, S2 1,13, S3 +0,8 %, S4 9,4 %, S5 0,22. G1 et G2 à 8 % d'erreur. La marge à Grizzly ajoute 23 %, dont environ 89 % de vraies personnes.
+- Romuald : « Oui, commite et PR ». Commit 03a46f0 sur feat/palier-1-seuils, PR #13 vers dev (fiches 0041 et 0042).
