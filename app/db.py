@@ -1,0 +1,110 @@
+"""SQLite storage: cameras and measures. A failed fetch is stored as `no_data` with no count, never as zero."""
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import UTC, datetime
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS cameras (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    location TEXT NOT NULL DEFAULT '',
+    zones_key TEXT,                      -- key in configs/zones_lesarcs.json, or NULL to count the whole image
+    classes TEXT NOT NULL DEFAULT '["personne"]',
+    interval_s INTEGER NOT NULL DEFAULT 300,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_utc TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS measures (
+    id INTEGER PRIMARY KEY,
+    camera_id INTEGER NOT NULL REFERENCES cameras(id),
+    fetched_utc TEXT NOT NULL,           -- when the service asked for the image
+    captured_utc TEXT,                   -- when the image was taken, if the source says so
+    status TEXT NOT NULL CHECK (status IN ('ok', 'no_data')),
+    total INTEGER,                       -- people counted; NULL when status = no_data
+    counts TEXT,                         -- JSON {class: n}
+    zones TEXT,                          -- JSON {zone: people}
+    image TEXT,                          -- annotated and blurred image file name
+    error TEXT,
+    attempts INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS measures_cam_time ON measures (camera_id, fetched_utc);
+"""
+
+
+def utc_now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def connect(path: Path | str) -> sqlite3.Connection:
+    con = sqlite3.connect(path, check_same_thread=False, timeout=10)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA journal_mode=WAL")
+    con.executescript(SCHEMA)
+    return con
+
+
+def add_camera(con: sqlite3.Connection, name: str, url: str, location: str = "", zones_key: str | None = None,
+               classes: list[str] | None = None, interval_s: int = 300) -> int:
+    cur = con.execute(
+        "INSERT INTO cameras (name, url, location, zones_key, classes, interval_s, created_utc) VALUES (?,?,?,?,?,?,?)",
+        (name, url, location, zones_key or None, json.dumps(classes or ["personne"]), interval_s, utc_now()))
+    con.commit()
+    return cur.lastrowid
+
+
+def cameras(con: sqlite3.Connection, active_only: bool = False) -> list[dict]:
+    q = "SELECT * FROM cameras" + (" WHERE active = 1" if active_only else "") + " ORDER BY id"
+    return [dict(r) | {"classes": json.loads(r["classes"])} for r in con.execute(q)]
+
+
+def camera(con: sqlite3.Connection, cam_id: int) -> dict | None:
+    r = con.execute("SELECT * FROM cameras WHERE id = ?", (cam_id,)).fetchone()
+    return dict(r) | {"classes": json.loads(r["classes"])} if r else None
+
+
+def set_active(con: sqlite3.Connection, cam_id: int, active: bool) -> None:
+    con.execute("UPDATE cameras SET active = ? WHERE id = ?", (int(active), cam_id))
+    con.commit()
+
+
+def add_measure(con: sqlite3.Connection, cam_id: int, status: str, total: int | None = None,
+                counts: dict | None = None, zones: dict | None = None, image: str | None = None,
+                captured_utc: str | None = None, error: str | None = None, attempts: int = 1,
+                fetched_utc: str | None = None) -> int:
+    if status == "no_data" and total is not None:
+        raise ValueError("a missing image has no count")
+    cur = con.execute(
+        "INSERT INTO measures (camera_id, fetched_utc, captured_utc, status, total, counts, zones, image, error, attempts)"
+        " VALUES (?,?,?,?,?,?,?,?,?,?)",
+        (cam_id, fetched_utc or utc_now(), captured_utc, status, total,
+         json.dumps(counts) if counts is not None else None, json.dumps(zones) if zones is not None else None,
+         image, error, attempts))
+    con.commit()
+    return cur.lastrowid
+
+
+def measures(con: sqlite3.Connection, cam_id: int, limit: int = 500) -> list[dict]:
+    rows = con.execute("SELECT * FROM measures WHERE camera_id = ? ORDER BY fetched_utc DESC, id DESC LIMIT ?",
+                       (cam_id, limit)).fetchall()
+    out = []
+    for r in reversed(rows):
+        d = dict(r)
+        d["counts"] = json.loads(d["counts"]) if d["counts"] else None
+        d["zones"] = json.loads(d["zones"]) if d["zones"] else None
+        out.append(d)
+    return out
+
+
+def last_measure(con: sqlite3.Connection, cam_id: int) -> dict | None:
+    m = measures(con, cam_id, limit=1)
+    return m[-1] if m else None
+
+
+def last_image(con: sqlite3.Connection, cam_id: int) -> dict | None:
+    r = con.execute("SELECT * FROM measures WHERE camera_id = ? AND image IS NOT NULL ORDER BY fetched_utc DESC, id DESC"
+                    " LIMIT 1", (cam_id,)).fetchone()
+    return dict(r) if r else None

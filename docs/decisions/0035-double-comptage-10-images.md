@@ -1,7 +1,7 @@
 # 0035 — 10 images comptées à l'aveugle par Romuald, contre la vérité terrain corrigée par l'agent
 
 - **Date :** 2026-12-14
-- **Statut :** Acceptée
+- **Statut :** Modifiée par [0037](0037-controle-des-points-au-lieu-du-comptage-a-l-aveugle.md) (contrôle des points au lieu du comptage à l'aveugle)
 - **Décideurs :** Romuald
 - **Applique :** l'étape 1.4 du [palier 1](../palier-1.md) (10 images comptées deux fois). **Répond à :** [0033](0033-correction-de-la-seance-a-par-l-agent.md) (risque de circularité)
 

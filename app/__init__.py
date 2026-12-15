@@ -1,0 +1,142 @@
+"""FlowView service (step 2): Flask front, inference API, SQLite storage and the measure scheduler.
+
+Run:  python -m app            (http://127.0.0.1:5000)
+"""
+from __future__ import annotations
+
+import io
+import os
+from datetime import UTC, datetime
+from pathlib import Path
+
+from flask import Flask, abort, jsonify, redirect, render_template, request, send_from_directory, url_for
+from PIL import Image
+
+from app import db
+from app.inference import CLASSES, Detector, annotate, count
+from app.service import ALLOW_LOCAL, LOCAL_TZ, Scheduler, UnsafeURL, check_url, measure, series
+from flowview.zones import load_zones
+
+ZONES_FILE = Path("configs/zones_lesarcs.json")
+
+
+def create_app(config: dict | None = None) -> Flask:
+    app = Flask(__name__)
+    data = Path(os.environ.get("FLOWVIEW_DATA", "data/app"))
+    app.config.update(DB=data / "flowview.sqlite", MEDIA=data / "media", DETECTOR=None, SCHEDULER=True,
+                      ALLOW_LOCAL=ALLOW_LOCAL)
+    app.config.update(config or {})
+    Path(app.config["MEDIA"]).mkdir(parents=True, exist_ok=True)
+    con = db.connect(app.config["DB"])
+    detector = app.config["DETECTOR"] or Detector()
+    media = Path(app.config["MEDIA"]).resolve()     # send_from_directory resolves relative paths from app/
+    allow_local = app.config["ALLOW_LOCAL"]
+    sched = Scheduler(con, detector, media, allow_local) if app.config["SCHEDULER"] else None
+    if sched:
+        sched.start()
+    zone_keys = list(load_zones(ZONES_FILE))
+
+    def overview() -> list[dict]:
+        """Every camera with its series, last measure and state, sorted for the logbook."""
+        out = []
+        for c in db.cameras(con):
+            s = series(con, c["id"], limit=300)
+            last = s[-1] if s else None
+            shot = db.last_image(con, c["id"])
+            state = "empty" if not last else "no_data" if last["status"] == "no_data" else \
+                "alert" if last["alert"] else "ok"
+            out.append(c | {"series": s, "last": last, "shot": shot, "state": state})
+        order = {"alert": 0, "no_data": 1, "ok": 2, "empty": 3}
+        return sorted(out, key=lambda c: (order[c["state"]], c["name"]))
+
+    @app.template_filter("local")
+    def local(ts: str | None, fmt: str = "%H:%M") -> str:
+        if not ts:
+            return ""
+        t = datetime.fromisoformat(ts)
+        return (t if t.tzinfo else t.replace(tzinfo=UTC)).astimezone(LOCAL_TZ).strftime(fmt)
+
+    @app.get("/")
+    def dashboard():
+        cams = overview()
+        if not cams:
+            return render_template("empty.html")
+        chosen = request.args.get("cam", type=int)
+        cam = next((c for c in cams if c["id"] == chosen), cams[0])
+        return render_template("dashboard.html", cams=cams, cam=cam, now=datetime.now(LOCAL_TZ),
+                               n_alert=sum(c["state"] == "alert" for c in cams),
+                               n_mute=sum(c["state"] == "no_data" for c in cams))
+
+    @app.route("/cameras/new", methods=["GET", "POST"])
+    def new_camera():
+        if request.method == "GET":
+            return render_template("camera_form.html", classes=CLASSES, zone_keys=zone_keys, error=None, form={})
+        f = request.form
+        name, url, location = f.get("name", "").strip(), f.get("url", "").strip(), f.get("location", "").strip()
+        classes = [c for c in f.getlist("classes") if c in CLASSES] or ["personne"]
+        interval = f.get("interval_s", type=int) or 300
+        zones_key = f.get("zones_key") if f.get("zones_key") in zone_keys else None
+        error = None
+        if not name or not 5 <= interval <= 86400:
+            error = "Il faut un nom et un intervalle de 5 s à 24 h."
+        else:
+            try:
+                check_url(url, allow_local)
+            except UnsafeURL:
+                error = "L'adresse doit être en http(s) et pointer vers un serveur public (pas une adresse locale ou privée)."
+        if error:
+            return render_template("camera_form.html", classes=CLASSES, zone_keys=zone_keys, form=f, error=error), 400
+        cam_id = db.add_camera(con, name, url, location, zones_key, classes, interval)
+        if sched:
+            sched.sync()
+        return redirect(url_for("dashboard", cam=cam_id))
+
+    @app.post("/cameras/<int:cam_id>/active")
+    def toggle(cam_id: int):
+        cam = db.camera(con, cam_id) or abort(404)
+        db.set_active(con, cam_id, not cam["active"])
+        if sched:
+            sched.sync()
+        return redirect(url_for("dashboard", cam=cam_id))
+
+    @app.post("/cameras/<int:cam_id>/measure")
+    def measure_now(cam_id: int):
+        cam = db.camera(con, cam_id) or abort(404)
+        measure(con, detector, cam, media, allow_local=allow_local)
+        return redirect(url_for("dashboard", cam=cam_id))
+
+    @app.get("/media/<path:name>")
+    def media_file(name: str):
+        return send_from_directory(media, name)
+
+    @app.get("/api/cameras")
+    def api_cameras():
+        return jsonify([{k: c[k] for k in ("id", "name", "location", "url", "zones_key", "classes", "interval_s",
+                                            "active", "state", "last")} for c in overview()])
+
+    @app.get("/api/cameras/<int:cam_id>/series")
+    def api_series(cam_id: int):
+        db.camera(con, cam_id) or abort(404)
+        return jsonify(series(con, cam_id, limit=request.args.get("limit", 300, type=int)))
+
+    @app.post("/api/infer")
+    def api_infer():
+        """Image in (file field `image`), counts per class and per zone plus the blurred annotated image out."""
+        f = request.files.get("image")
+        if not f:
+            return jsonify(error="send an image in the `image` field"), 400
+        try:
+            img = Image.open(io.BytesIO(f.read()))
+            img.load()
+        except Exception:  # noqa: BLE001 - any decoding failure means "not an image"
+            return jsonify(error="not a readable image"), 400
+        classes = [c for c in request.form.get("classes", "personne").split(",") if c in CLASSES] or ["personne"]
+        zones_key = request.form.get("zones_key") if request.form.get("zones_key") in zone_keys else None
+        res = count(img.convert("RGB"), detector, classes, zones_key)
+        name = f"infer_{datetime.now(UTC).strftime('%Y%m%dT%H%M%S%f')}.jpg"
+        annotate(img, res.boxes).save(media / name, quality=85)
+        return jsonify(counts=res.counts, zones=res.zones, total=res.total,
+                       image=url_for("media_file", name=name, _external=True))
+
+    app.extensions["flowview"] = {"con": con, "scheduler": sched, "detector": detector}
+    return app

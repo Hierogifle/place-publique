@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block body %}
+<main class="narrow"><section class="card empty">
+  <h1 style="margin:0;font-size:var(--text-lg);font-weight:600">Aucune caméra pour l'instant</h1>
+  <p class="voice">Ajoutez votre première caméra : l'adresse de son image, un nom et un emplacement.</p>
+  <a class="btn primary" href="{{ url_for('new_camera') }}">Ajouter une caméra</a>
+</section></main>
+{% endblock %}

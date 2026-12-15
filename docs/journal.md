@@ -64,3 +64,10 @@ Points d'étape, du plus récent au plus ancien. Les **choix** et leur justifica
   - **Même méthode pour les 10 images du double comptage,** pour que la comparaison avec le comptage de Romuald reste honnête.
   - **CVAT :** tâche 6, résultat vérifié point par point.
   - **À trancher :** G3 (52 % d'incertains) et A4 (24 %).
+- Romuald choisit de contrôler les points de l'agent plutôt que de compter à l'aveugle (→ [0037](decisions/0037-controle-des-points-au-lieu-du-comptage-a-l-aveugle.md)) : il contrôle les 10 images tirées au sort, dans la tâche CVAT 6.
+- Baseline mesurée (étapes 1.5 à 1.7, `notebooks/01_baseline.ipynb`).
+  - **Image entière :** YOLO26n rate 96 % des personnes en 640 px.
+  - **Par tuiles de 1 280 px :** 3 seuils sur 5 tenus. Il reste un sous-comptage de 16 % et des fausses détections de nuit.
+  - **Cause dominante :** la taille des personnes lointaines.
+  - **Défaut trouvé en route** (→ [0039](decisions/0039-zones-en-plusieurs-morceaux-grisees-par-erreur.md)) : des morceaux de zones grisés à la séance B.
+- Service du palier 2 codé (→ [0038](decisions/0038-service-du-palier-2.md)) : API, SQLite, planification, front, alerte et rejeu. Une caméra a été ajoutée depuis l'interface, avec le vrai modèle.

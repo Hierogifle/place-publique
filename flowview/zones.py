@@ -53,6 +53,17 @@ def zone_of(p: Point, camera: dict, size: tuple[int, int]) -> str | None:
     return None
 
 
+def annotated_camera(camera: dict) -> dict:
+    """The zone parts that were visible in the session B annotation images.
+
+    Until 2026-12-14 the greying kept one polygon per zone id (a dict keyed by id), so for a zone made of
+    several parts only the last part stayed visible (ADR 0039). Ground truth and predictions are compared
+    on these parts only for session B.
+    """
+    last = {z["id"]: z for z in camera["zones"]}
+    return camera | {"zones": [z for z in camera["zones"] if last[z["id"]] is z]}
+
+
 def crop_zone(img: Image.Image, poly: list[Point], margin: int = 40) -> Image.Image:
     """Crop to the zone's bounding box (plus a margin) and grey out everything outside the zone."""
     xs, ys = [p[0] for p in poly], [p[1] for p in poly]
@@ -97,13 +108,14 @@ def main(argv: list[str]) -> int:
                 continue
             cam = cams[row["camera"]]
             with Image.open(Path(a.images_dir) / row["file"]) as img:
-                polys = {z["id"]: scaled(z["polygon"], cam["image_size"], img.size) for z in cam["zones"]}
+                # every part of every zone (a dict keyed by id lost the first parts, ADR 0039)
+                parts = [(z["id"], scaled(z["polygon"], cam["image_size"], img.size)) for z in cam["zones"]]
                 if not a.crops:
-                    mask_outside(img, list(polys.values())).save(out / row["file"], quality=95)
+                    mask_outside(img, [poly for _, poly in parts]).save(out / row["file"], quality=95)
                     n += 1
                     continue
-                for zid, poly in polys.items():
-                    crop_zone(img, poly).save(out / f"{Path(row['file']).stem}__{zid}.jpg", quality=95)
+                for i, (zid, poly) in enumerate(parts):
+                    crop_zone(img, poly).save(out / f"{Path(row['file']).stem}__{zid}_{i}.jpg", quality=95)
                     n += 1
     print(f"{n} images -> {out}")
     return 0

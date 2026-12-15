@@ -48,6 +48,9 @@ Chaque choix structurant du projet est consigné ici **au moment où il est pris
 | [0034](0034-zones-v3-une-zone-une-decision.md) | 2026-12-03 | Zones v3 : une zone = une décision de l'exploitant (4 + 3 + 2 zones) | Acceptée |
 | [0035](0035-double-comptage-10-images.md) | 2026-12-14 | 10 images comptées à l'aveugle par Romuald, contre la vérité terrain corrigée par l'agent | Acceptée |
 | [0036](0036-correction-de-la-seance-b-par-l-agent.md) | 2026-12-14 | Les 216 images de la séance B sont corrigées par l'agent (2e passe du modèle, pas de balayage visuel complet) | Acceptée (méthode proposée par l'agent) |
+| [0037](0037-controle-des-points-au-lieu-du-comptage-a-l-aveugle.md) | 2026-12-14 | Romuald contrôle les points de l'agent sur les 10 images tirées au sort, au lieu de les compter à l'aveugle ; modifie 0035 | Acceptée |
+| [0038](0038-service-du-palier-2.md) | 2026-12-14 | Service du palier 2 : Flask + APScheduler + SQLite, YOLO26n par tuiles, alerte à 1,5 × la normale et + 5 personnes | Acceptée (architecture proposée par l'agent) |
+| [0039](0039-zones-en-plusieurs-morceaux-grisees-par-erreur.md) | 2026-12-14 | Des morceaux de zones grisés par erreur à la séance B ; comparaison sur ce qui a été annoté | Acceptée (correctif proposé par l'agent) |
 | [0028](0028-chacun-sa-branche-puis-branches-de-feature.md) | 2026-11-18 | Chacun sa branche (`Romuald`, `Olivier`) pendant le développement, branches de feature ensuite ; corrige 0017 | Acceptée |
 
 ## Modèle

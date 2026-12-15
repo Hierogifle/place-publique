@@ -61,3 +61,10 @@ def test_each_zone_serves_a_decision():
         assert all(z.get("decision") for z in cam["zones"])
         for zid in ids:
             assert len({(z["name"], z["decision"]) for z in cam["zones"] if z["id"] == zid}) == 1
+
+
+def test_annotated_camera_keeps_last_part_of_each_zone():
+    from flowview.zones import annotated_camera
+    cam = {"image_size": [10, 10], "zones": [{"id": "A", "polygon": [[0, 0]]}, {"id": "B", "polygon": [[1, 1]]},
+                                             {"id": "A", "polygon": [[2, 2]]}]}
+    assert [z["polygon"] for z in annotated_camera(cam)["zones"]] == [[[1, 1]], [[2, 2]]]

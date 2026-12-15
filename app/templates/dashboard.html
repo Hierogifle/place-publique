@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}{{ cam.name }} · FlowView{% endblock %}
+{% block summary %}
+<div class="summary">
+  {% if n_alert %}<span class="a">{{ n_alert }} site{{ 's' if n_alert > 1 }} au-dessus de la normale</span>{% endif %}
+  {% if n_mute %}<span>{{ n_mute }} caméra{{ 's' if n_mute > 1 }} muette{{ 's' if n_mute > 1 }}</span>{% endif %}
+  {% if not n_alert and not n_mute %}<span>Rien à signaler</span>{% endif %}
+  <a class="btn" href="{{ url_for('new_camera') }}">Ajouter une caméra</a>
+</div>
+{% endblock %}
+{% block body %}
+{% set last = cam.last %}
+<main class="grid">
+  <div class="col">
+    <section class="card" aria-labelledby="cam-title">
+      <div class="hero-h">
+        <div><h1 id="cam-title">{{ cam.name }}</h1><p>{{ cam.location or "Emplacement non renseigné" }} · une mesure toutes les {{ cam.interval_s }} s{% if not cam.active %} · en pause{% endif %}</p></div>
+        <div class="tools">
+          <form method="post" action="{{ url_for('measure_now', cam_id=cam.id) }}"><button class="btn" type="submit">Mesurer maintenant</button></form>
+          <form method="post" action="{{ url_for('toggle', cam_id=cam.id) }}"><button class="btn" type="submit">{{ "Mettre en pause" if cam.active else "Reprendre" }}</button></form>
+        </div>
+      </div>
+      <figure class="shot" style="margin-top:0">
+        {% if cam.shot %}<img src="{{ url_for('media_file', name=cam.shot.image) }}" alt="Dernière image analysée de {{ cam.name }}, personnes floutées et encadrées">
+        {% else %}<p class="none">Pas encore d'image analysée.</p>{% endif %}
+      </figure>
+      <div class="shot-meta">
+        <span>{% if cam.shot %}Image {% if cam.shot.captured_utc %}prise à {{ cam.shot.captured_utc | local('%d/%m %H:%M') }}, {% endif %}analysée à {{ cam.shot.fetched_utc | local('%H:%M:%S') }}{% endif %}</span>
+        <span>Personnes floutées avant affichage</span>
+      </div>
+      <div class="facts {{ cam.state }}">
+        <div class="fig"><small>Personnes dans les zones</small>
+          <div class="big">{% if not last %}…{% elif last.status == 'no_data' %}?{% else %}{{ last.total }}{% endif %}</div></div>
+        <div class="fig"><small>D'habitude à cette heure</small>
+          <div class="mid">{% if last and last.normal is not none %}{{ last.normal | round | int }}{% else %}à venir{% endif %}</div></div>
+        <div>
+          {% if cam.state == 'alert' %}<span class="pill">Au-dessus de la normale</span>
+          {% elif cam.state == 'no_data' %}<span class="pill mute">Pas de donnée</span>{% endif %}
+          <p class="voice">
+          {%- if not last -%}La première mesure arrive.
+          {%- elif cam.state == 'no_data' -%}La caméra ne répond pas. Nous réessayons toutes les {{ cam.interval_s }} s ; la dernière image connue reste affichée.
+          {%- elif cam.state == 'alert' -%}Plus de monde que d'habitude à cette heure. Je préviendrais l'accueil.
+          {%- elif last.normal is none -%}Pas encore assez de mesures pour connaître la normale de cette heure.
+          {%- else -%}Rien à signaler, tout suit son cours.{%- endif -%}
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="day-title">
+      <div class="card-h"><h2 id="day-title">La journée vue de côté</h2><p>{{ cam.series | length }} mesures</p></div>
+      <div class="chart"><canvas id="day" aria-label="Personnes comptées à chaque mesure, normale de l'heure et trous sans donnée"></canvas></div>
+      <div class="legend"><span><i style="background:var(--data)"></i>Personnes comptées</span><span><i style="background:var(--normal)"></i>D'habitude à cette heure</span><span><i style="background:var(--alert)"></i>Au-dessus de la normale</span><span><i style="background:var(--mist)"></i>Pas de donnée</span></div>
+    </section>
+
+    <section class="card" aria-labelledby="strip-title">
+      <div class="card-h"><h2 id="strip-title">Les caméras</h2></div>
+      <div class="strip">
+        {% for c in cams %}
+        <a class="thumb {{ c.state }}" href="{{ url_for('dashboard', cam=c.id) }}" {% if c.id == cam.id %}aria-current="true"{% endif %}>
+          <div class="im" {% if c.shot %}style="background-image:url('{{ url_for('media_file', name=c.shot.image) }}')"{% endif %}></div>
+          <div class="t"><b>{{ c.name }}</b><span class="n">{% if not c.last %}…{% elif c.last.status == 'no_data' %}pas de donnée{% else %}{{ c.last.total }}{% endif %}</span></div>
+        </a>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+
+  <aside class="col">
+    <section class="card" aria-labelledby="log-title">
+      <div class="card-h"><h2 id="log-title">Le carnet</h2><p>alertes, puis caméras muettes</p></div>
+      <ul class="log">
+        {% for c in cams %}{% set l = c.last %}
+        <li class="{{ c.state }}"><a href="{{ url_for('dashboard', cam=c.id) }}" {% if c.id == cam.id %}aria-current="true"{% endif %}>
+          <span class="nm">{{ c.name }}</span>
+          <span class="v">{% if not l %}…{% elif l.status == 'no_data' %}?{% else %}{{ l.total }}{% endif %}</span>
+          <span class="s">{% if not l %}en attente{% elif l.status == 'no_data' %}pas de donnée depuis {{ l.t | local }}{% elif c.state == 'alert' %}au-dessus de la normale{% elif l.normal is none %}normale à venir{% else %}d'habitude {{ l.normal | round | int }}{% endif %}</span>
+          <span class="s" style="text-align:right">{{ l.t | local if l }}</span>
+          {% if l and l.total is not none %}{% set top = [l.total, (l.normal or 0) * 1.6, 1] | max %}
+          <span class="gauge"><span style="width:{{ (100 * l.total / top) | round }}%"></span>{% if l.normal %}<i style="left:{{ (100 * l.normal / top) | round }}%"></i>{% endif %}</span>{% endif %}
+        </a></li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    {% if last and last.zones %}
+    <section class="card" aria-labelledby="zones-title">
+      <div class="card-h"><h2 id="zones-title">Par zone</h2><p>dernière mesure</p></div>
+      <table class="zones"><tbody>
+        {% for z, n in last.zones | dictsort %}<tr><th scope="row">{{ z }}</th><td class="n">{{ n }}</td></tr>{% endfor %}
+      </tbody></table>
+    </section>
+    {% endif %}
+  </aside>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+const CAM = {{ cam.id }}, LAST = {{ (last.id if last else 0) }};
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const hhmm = t => new Date(t).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+function draw(s) {
+  const max = Math.max(5, ...s.map(p => Math.max(p.total ?? 0, p.normal ?? 0))) * 1.1;
+  const labels = s.map(p => hhmm(p.t));
+  const data = {labels, datasets: [
+    {type: 'bar', label: 'Pas de donnée', data: s.map(p => p.status === 'no_data' ? max : null), backgroundColor: css('--mist'), barPercentage: 1, categoryPercentage: 1, order: 3},
+    {type: 'line', label: 'D\u2019habitude', data: s.map(p => p.normal), borderColor: css('--normal'), backgroundColor: css('--normal') + '66', fill: true, pointRadius: 0, stepped: 'middle', spanGaps: true, order: 2},
+    {type: 'line', label: 'Personnes', data: s.map(p => p.total), borderColor: css('--data'), backgroundColor: css('--data') + '22', fill: true, spanGaps: false, tension: .25, order: 1,
+      pointRadius: s.map(p => p.alert ? 4 : 0), pointBackgroundColor: css('--alert'), pointBorderColor: css('--alert'),
+      segment: {borderColor: c => s[c.p1DataIndex].alert ? css('--alert') : css('--data')}},
+  ]};
+  const opts = {animation: false, maintainAspectRatio: false, plugins: {legend: {display: false}},
+    scales: {x: {ticks: {color: css('--muted'), maxTicksLimit: 8}, grid: {display: false}},
+             y: {beginAtZero: true, suggestedMax: max, ticks: {color: css('--muted')}, grid: {color: css('--line')}}}};
+  if (window.dayChart) { window.dayChart.data = data; window.dayChart.update(); }
+  else window.dayChart = new Chart(document.getElementById('day'), {data, options: opts});
+}
+async function refresh() {
+  try {
+    const s = await (await fetch(`/api/cameras/${CAM}/series`)).json();
+    if (s.length && s[s.length - 1].id !== LAST) { location.reload(); return; }
+    draw(s);
+  } catch (e) { /* the page keeps the last drawing; the next tick retries */ }
+}
+draw({{ cam.series | tojson }});
+setInterval(refresh, 4000);
+</script>
+{% endblock %}
