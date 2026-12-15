@@ -3,4 +3,5 @@ ultralytics>=8.4
 pandas>=2.2
 nbformat>=5.10
 nbconvert>=7.16
+mlflow>=3.0          # experiment tracking of the model comparison (step 1.10)
 ipykernel>=6.29

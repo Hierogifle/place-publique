@@ -209,3 +209,90 @@ def prf(tp: int, n_true: int, n_det: int) -> dict:
     r = tp / n_true if n_true else float("nan")
     f = 2 * p * r / (p + r) if n_det and n_true and p + r else float("nan")
     return {"précision": p, "rappel": r, "F1": f, "vrais": n_true, "détections": n_det, "appariés": tp}
+
+
+def holm(p: Sequence[float]) -> np.ndarray:
+    """Holm-Bonferroni adjusted p-values, in the order given."""
+    p = np.asarray(p, float)
+    order = np.argsort(p)
+    adj = np.minimum(1, np.maximum.accumulate(p[order] * (len(p) - np.arange(len(p)))))
+    out = np.empty_like(adj)
+    out[order] = adj
+    return out
+
+
+def iou_matrix(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Intersection over union of every box of a (n x 4, x0 y0 x1 y1) with every box of b (m x 4)."""
+    a, b = np.asarray(a, float).reshape(-1, 4), np.asarray(b, float).reshape(-1, 4)
+    x0 = np.maximum(a[:, None, 0], b[None, :, 0])
+    y0 = np.maximum(a[:, None, 1], b[None, :, 1])
+    x1 = np.minimum(a[:, None, 2], b[None, :, 2])
+    y1 = np.minimum(a[:, None, 3], b[None, :, 3])
+    inter = np.clip(x1 - x0, 0, None) * np.clip(y1 - y0, 0, None)
+    area = lambda r: (r[:, 2] - r[:, 0]) * (r[:, 3] - r[:, 1])
+    union = area(a)[:, None] + area(b)[None, :] - inter
+    return np.where(union > 0, inter / np.where(union > 0, union, 1), 0.0)
+
+
+IOU_THRESHOLDS = tuple(round(0.5 + 0.05 * k, 2) for k in range(10))
+
+
+def ap_flags(truth: np.ndarray, dets: np.ndarray, scores: np.ndarray, thr: float) -> tuple[np.ndarray, np.ndarray]:
+    """One image: each detection's score and whether it is a true positive at this IoU threshold.
+
+    Detections are taken by decreasing score; each matches the unmatched true box it overlaps most, if the IoU
+    reaches the threshold. Within an image this does not depend on the other images, so images can be
+    resampled without matching again (bootstrap)."""
+    scores = np.asarray(scores, float)
+    order = np.argsort(-scores, kind="stable")
+    tp = np.zeros(len(scores), bool)
+    if len(truth) and len(dets):
+        iou = iou_matrix(truth, dets)
+        taken = np.zeros(len(truth), bool)
+        for j in order:
+            col = np.where(taken, -1.0, iou[:, j])
+            i = int(col.argmax())
+            if col[i] >= thr:
+                taken[i] = tp[j] = True
+    return scores, tp
+
+
+def ap_from_flags(flags: list[tuple[np.ndarray, np.ndarray]], n_true: int) -> float:
+    """Area under the precision-recall curve of pooled detections, precision made non-increasing, sampled at
+    101 recall points (as COCO)."""
+    if not flags or n_true == 0:
+        return float("nan")
+    sc = np.concatenate([f[0] for f in flags])
+    tp = np.concatenate([f[1] for f in flags])
+    if not len(sc):
+        return 0.0
+    tp = tp[np.argsort(-sc, kind="stable")]
+    ctp = np.cumsum(tp)
+    recall = ctp / n_true
+    precision = np.maximum.accumulate((ctp / np.arange(1, len(tp) + 1))[::-1])[::-1]
+    idx = np.searchsorted(recall, np.linspace(0, 1, 101), side="left")
+    return float(np.where(idx < len(precision), precision[np.minimum(idx, len(precision) - 1)], 0.0).mean())
+
+
+def average_precision(images: list[tuple[np.ndarray, np.ndarray, np.ndarray]],
+                      thresholds: Sequence[float] = IOU_THRESHOLDS) -> dict[float, float]:
+    """COCO-style average precision of one class, for each IoU threshold.
+
+    images: per image (true boxes n x 4, detected boxes m x 4, detection scores m)."""
+    n_true = sum(len(t) for t, _, _ in images)
+    return {thr: ap_from_flags([ap_flags(t, d, sc, thr) for t, d, sc in images], n_true) for thr in thresholds}
+
+
+def bootstrap_ap(images: list[tuple[np.ndarray, np.ndarray, np.ndarray]], thr: float = 0.5, n: int = 2000,
+                 level: float = 0.95, seed: int = SEED) -> tuple[float, float, float]:
+    """AP at one IoU threshold with a confidence interval, resampling images."""
+    flags = [ap_flags(t, d, sc, thr) for t, d, sc in images]
+    counts = np.array([len(t) for t, _, _ in images])
+    value = ap_from_flags(flags, int(counts.sum()))
+    rng = np.random.default_rng(seed)
+    draws = []
+    for _ in range(n):
+        k = rng.integers(0, len(flags), len(flags))
+        draws.append(ap_from_flags([flags[i] for i in k], int(counts[k].sum())))
+    lo, hi = np.nanquantile(draws, [(1 - level) / 2, (1 + level) / 2])
+    return value, float(lo), float(hi)

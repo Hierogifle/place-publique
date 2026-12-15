@@ -310,3 +310,10 @@ Une pré-annotation de la séance A a été envisagée, puis abandonnée avant d
 - **Gain de l'étape 1.8 démontré :** l'erreur médiane passe de 16,7 % à 8,1 %, avec p = 4·10⁻⁵.
 - **Erreurs :** ce sont des oublis de petites personnes (rappel de 43 % sous 10 px) et des fausses détections fixes, pas des erreurs de zone (3 sur 6 228).
 
+### 2026-12-15 · Étape 1.10 : comparaison des modèles (→ [0044](decisions/0044-comparaison-des-modeles.md))
+- **Notebook `03_comparaison_modeles` :** 7 configurations, mêmes règles de réglage, jugées sur la moitié test ; comptage (S1 à S5 avec intervalles), détection (précision, rappel, AP50, AP50-95), coût (temps sur carte graphique et sur processeur), un run MLflow par configuration.
+- **YOLO26s et YOLO26m comptent mieux** que YOLO26n (S2 0,67 et 0,40 contre 1,13 ; S4 5,2 % et 3,1 % contre 9,4 %). **RT-DETR-l compte moins bien.**
+- **Sur processeur, un cycle des 3 caméras** prend 54 s avec n, 142 s avec s, 377 s avec m, pour 300 s disponibles (`notes_cpu.md`).
+- **Un bon mAP ne garantit pas un bon comptage :** même AP50 pour deux configurations, erreur de compte 1,7 fois plus grande pour l'une.
+- **Choix du modèle du service :** YOLO26s, décidé par Romuald (→ [0045](decisions/0045-service-sur-yolo26s.md)). Le statut des zones a été remesuré : A3 passe en tendance (biais −18 %).
+

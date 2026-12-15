@@ -187,6 +187,7 @@ def reliability(dets: dict, gt: dict[str, dict], truth=None) -> dict:
 
 if __name__ == "__main__":
     gt = ev.load_gt()
-    dets = json.loads((ev.CACHE / "yolo26n-tiles640x2.json").read_text(encoding="utf-8"))
+    name = ev.service_config(json.loads(DETECTOR.read_text(encoding="utf-8")))
+    dets = json.loads((ev.CACHE / f"{name}.json").read_text(encoding="utf-8"))
     RELIABILITY.write_text(json.dumps(reliability(dets, gt), ensure_ascii=False, indent=1), encoding="utf-8")
     print("written", RELIABILITY)

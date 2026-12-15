@@ -19,7 +19,7 @@ Projet de Master 2 Data / IA (La Plateforme_, 2026). FlowView compte les personn
 docker compose up                 # FlowView sur http://127.0.0.1:5000, puis « Ajouter une caméra »
 python scripts/demo.py            # la démo du palier 2 en une commande (webcam simulée + service)
 ```
-Détails, options et démo avec Docker : [docs/palier-2.md](docs/palier-2.md). La baseline du palier 1 : `notebooks/01_baseline.ipynb` (vérité terrain : `data/reference/ground_truth.csv`). Tests : `pytest -q`.
+Détails, options et démo avec Docker : [docs/palier-2.md](docs/palier-2.md). La baseline du palier 1 : `notebooks/01_baseline.ipynb` (vérité terrain : `data/reference/ground_truth.csv`) ; les statistiques : `notebooks/02_statistiques.ipynb` ; la comparaison des modèles, suivie dans MLflow : `notebooks/03_comparaison_modeles.ipynb`. Sans carte graphique : [notes_cpu.md](notes_cpu.md). Tests : `pytest -q`.
 
 ## Organisation du dépôt
 ```
