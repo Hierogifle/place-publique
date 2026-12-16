@@ -64,7 +64,7 @@ Aucune pour l'instant : le support est à relire et à valider.
   - cadres → points (0028) ;
   - zones v1 → zones par piste (0030) ;
   - 8 classes → 1 (0031) ;
-  - point aux pieds → milieu du corps (0032) ;
+  - point d'annotation aux pieds → au milieu du corps, la zone restant décidée aux pieds (0032) ;
   - zones illisibles → zones v3 (0034) ;
   - image du direct à 600 px → image pleine résolution (0051).
 

@@ -1,0 +1,55 @@
+# 0052 — Une image mal assemblée donne « pas de donnée », pas un chiffre
+
+- **Date :** 2026-12-16
+- **Statut :** Appliquée par l'agent sur l'accord de Romuald (« Oui, fais-le »), seuil à valider
+- **Décideurs :** Romuald
+- **Suite de :** [0051](0051-source-pleine-resolution-du-lecteur.md) (défaut de Mont-Blanc vu en direct), principe « une caméra muette donne pas de donnée, jamais zéro » (palier 2)
+
+## Contexte
+Le 16/12, l'image du direct de Mont-Blanc montre la scène deux fois : une seconde copie, transparente, environ 34 % de la hauteur plus bas. Les pylônes, les panneaux et les sapins y apparaissent en double ✅ (vu à l'œil). Le service y comptait 0 personne toutes les 5 minutes, et ce 0 ne veut rien dire.
+
+L'agent a proposé de faire passer ce type d'image en « pas de donnée ». Romuald a répondu « Oui, fais-le ».
+
+En cherchant, on trouve **le même défaut dans le jeu de référence** : MTB-40 (16/02/2026, 14 h 55), vu à l'œil ✅. Sa vérité terrain est de 0 personne dans les deux zones, donc il ne change pas les résultats S1 à S5.
+
+## Proposé par l'agent (appliqué)
+**Le test.** Une image qui contient une copie d'elle-même, décalée de d pixels vers le bas, ressemble à elle-même décalée de d. On compare donc les contours verticaux de l'image (pylônes, arbres, panneaux) avec ces mêmes contours décalés vers le bas. On cherche le plus haut pic de ressemblance au-delà de 15 % de la hauteur, et on mesure de combien il dépasse le creux qui le précède.
+- Une vraie vue ne remonte jamais : la ressemblance décroît avec le décalage.
+- Une vue dédoublée remonte au décalage de la copie.
+
+Le code est dans `flowview/integrity.py`, et la calibration dans `scripts/integrity_calibration.py`, qui se rejoue.
+
+**Mesuré, sans réglage séparé (un seul paramètre) :**
+
+| Images | Nombre | Score |
+|---|---|---|
+| Propres : 269 du jeu de référence et du jeu de contrôle, et 30 du direct d'Arcabulle et de Grizzly | 299 | **0,104 au plus** (ARP-06) |
+| Dédoublées réelles : MTB-40 et le direct de Mont-Blanc | 2 | **0,147** et **0,202** |
+
+**Le seuil est fixé à 0,12**, entre les deux groupes. Avec ce seuil, **aucune image propre n'est rejetée** (0 sur 299).
+
+**Sensibilité, sur des doublages artificiels.** On ajoute à chacune des 269 images propres une copie d'elle-même, décalée de 20 à 50 % de la hauteur :
+
+| Force de la copie | Images détectées |
+|---|---|
+| 50 % | 268 / 269 |
+| 35 % | 262 / 269 |
+| 20 %, presque invisible | 149 / 269 |
+
+**Dans le service** (`app/service.py`) :
+- Une image rejetée est enregistrée en « pas de donnée », avec une raison en clair et le score.
+- L'image est gardée 24 h, comme preuve ; la fiche 0046 s'applique.
+- Le tableau de bord affiche « ? », la raison, et « non comptée » sous l'image.
+
+Le test coûte environ 0,2 s par image. Il est couvert par un test automatique.
+
+**Vérifié en direct le 16/12 à 17 h 06 :** l'image de Mont-Blanc est rejetée (score 0,20, copie 34 % plus bas). Arcabulle et Grizzly sont toujours comptés.
+
+## Options écartées
+- **Retirer Mont-Blanc du service :** la caméra peut redevenir bonne, et ce test protège aussi les deux autres.
+- **Un seuil réglé caméra par caméra :** il n'y a que 2 exemples réels du défaut, trop peu pour régler plus d'un paramètre.
+
+## Limites et suite
+- **Deux exemples réels seulement.** Le seuil repose surtout sur les 299 images propres et les doublages artificiels. Un doublage très pâle (copie à 20 %) passe une fois sur deux.
+- **Seul ce défaut est détecté.** Une image figée, coupée ou noire n'est pas reconnue.
+- **Image figée, vue en route :** l'image du direct de Mont-Blanc est identique sur 24 mesures, environ 2 heures. Grizzly renvoie la même image jusqu'à 8 fois de suite, et le service la recompte à chaque fois. Ces points répétés pèsent plus que les autres dans la normale. À traiter : ne compter une image qu'une fois, comme pour la source du lecteur (fiche 0051).

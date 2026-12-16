@@ -4,6 +4,7 @@ import io
 import os
 import threading
 
+import numpy as np
 import pytest
 from PIL import Image
 
@@ -107,6 +108,24 @@ def test_viewer_source_gives_the_full_resolution_image_once(tmp_path, monkeypatc
     again = measure(con, FakeDetector(2), db.camera(con, cid), tmp_path)
     assert again["status"] == "same_image" and asked == [viewer]     # same image: not downloaded, not stored
     assert len(db.measures(con, cid)) == 1
+
+
+def test_a_doubled_image_gives_no_data_and_keeps_the_proof(tmp_path, monkeypatch):
+    from app import service
+
+    a = np.random.default_rng(0).integers(0, 256, (300, 1200)).astype(np.float32)
+    doubled = a.copy()
+    doubled[100:] = 0.5 * a[100:] + 0.5 * a[:-100]           # the scene again, 100 px lower and see-through
+    clean, bad = (Image.fromarray(x.astype(np.uint8)).convert("RGB") for x in (a, doubled))
+    received = iter([bad, clean])
+    monkeypatch.setattr(service, "fetch", lambda *args, **kw: (next(received), None, 1))
+    con = db.connect(tmp_path / "g.sqlite")
+    cam = db.camera(con, db.add_camera(con, "x", "https://example.org/cam.jpg"))
+
+    first = measure(con, FakeDetector(3), cam, tmp_path)
+    assert first["status"] == "no_data" and first["error"].startswith(service.REJECTED)
+    assert db.last_measure(con, cam["id"])["total"] is None and (tmp_path / first["image"]).exists()
+    assert measure(con, FakeDetector(3), cam, tmp_path)["status"] == "ok"
 
 
 def test_threads_share_the_database_without_losing_a_measure(tmp_path):

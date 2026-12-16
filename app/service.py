@@ -25,6 +25,7 @@ from PIL import Image
 
 from app import db
 from app.inference import annotate, count, threshold
+from flowview.integrity import is_doubled
 
 USER_AGENT = "FlowView-school-project/0.1 (Place Publique)"
 LOCAL_TZ = ZoneInfo("Europe/Paris")
@@ -142,6 +143,9 @@ def fetch(url: str, retries: int = RETRIES, wait_s: float = RETRY_WAIT_S,
     raise RuntimeError(f"{type(last).__name__}: {last}") from last
 
 
+REJECTED = "Image mal assemblée"     # start of the error of a received but rejected image (ADR 0052)
+
+
 def measure(con, detector, cam: dict, media_dir: Path, retries: int = RETRIES, wait_s: float = RETRY_WAIT_S,
             allow_local: bool = ALLOW_LOCAL) -> dict:
     fetched = db.utc_now()
@@ -158,11 +162,19 @@ def measure(con, detector, cam: dict, media_dir: Path, retries: int = RETRIES, w
     except RuntimeError as e:
         mid = db.add_measure(con, cam["id"], "no_data", error=str(e)[:300], attempts=retries, fetched_utc=fetched)
         return {"id": mid, "status": "no_data", "error": str(e)}
+    media_dir.mkdir(parents=True, exist_ok=True)
+    name = f"cam{cam['id']}_{fetched.replace(':', '').replace('+', '_')}.jpg"
+    doubled, score, shift = is_doubled(img)
+    if doubled:   # a badly stitched view: its count would mean nothing (ADR 0052); the image stays 24 h, as proof
+        img.convert("RGB").save(media_dir / name, quality=85)
+        error = f"{REJECTED} : la scène y apparaît deux fois, la copie {shift * 100:.0f} % plus bas (score {score:.2f})".replace(".", ",")
+        mid = db.add_measure(con, cam["id"], "no_data", error=error, image=name, captured_utc=captured,
+                             attempts=attempts, fetched_utc=fetched)
+        purge_images(con, media_dir)
+        return {"id": mid, "status": "no_data", "error": error, "image": name}
     when = datetime.fromisoformat(captured or fetched)
     when = (when if when.tzinfo else when.replace(tzinfo=UTC)).astimezone(LOCAL_TZ)
     res = count(img, detector, cam["classes"], cam["zones_key"], threshold(cam["zones_key"], when))
-    media_dir.mkdir(parents=True, exist_ok=True)
-    name = f"cam{cam['id']}_{fetched.replace(':', '').replace('+', '_')}.jpg"
     annotate(img, res.boxes).save(media_dir / name, quality=85)
     mid = db.add_measure(con, cam["id"], "ok", total=res.total, counts=res.counts, zones=res.zones, image=name,
                          captured_utc=captured, attempts=attempts, fetched_utc=fetched)
@@ -368,7 +380,8 @@ def series(con, cam_id: int, limit: int = 500, history: int = HISTORY_ROWS) -> l
                     "days": u["days"] if u else 0, "basis": basis, "kind": kind,
                     "holiday": public_holidays(t.year).get(d), "school_zones": (off := school_holidays(d)),
                     "off": who_is_off(off),
-                    "alert": is_alert(m["total"], n), "image": m["image"], "zones": m["zones"], "counts": m["counts"]})
+                    "alert": is_alert(m["total"], n), "image": m["image"], "zones": m["zones"], "counts": m["counts"],
+                    "error": m["error"]})
     return out
 
 

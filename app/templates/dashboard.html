@@ -26,7 +26,7 @@
         {% if not cam.shot %}<p class="none" id="shot-none">Pas encore d'image analysée.</p>{% endif %}
       </figure>
       <div class="shot-meta">
-        <span id="shot-when" aria-live="polite">{% if cam.shot %}Dernière image, {% if cam.shot.captured_utc %}prise à {{ cam.shot.captured_utc | local('%d/%m %H:%M') }}, {% endif %}analysée à {{ cam.shot.fetched_utc | local('%H:%M:%S') }}{% endif %}</span>
+        <span id="shot-when" aria-live="polite">{% if cam.shot %}Dernière image, {% if cam.shot.captured_utc %}prise à {{ cam.shot.captured_utc | local('%d/%m %H:%M') }}, {% endif %}analysée à {{ cam.shot.fetched_utc | local('%H:%M:%S') }}{% if cam.shot.status == 'no_data' %} · non comptée{% endif %}{% endif %}</span>
         <span><button id="shot-back" class="linkish" type="button" hidden>Revenir à la dernière image</button><span id="shot-hint">Cliquez sur la courbe pour revoir une image des dernières 24 h</span></span>
       </div>
       <div class="facts {{ cam.state }}">
@@ -47,6 +47,7 @@
           {% elif cam.state == 'no_data' %}<span class="pill mute">Pas de donnée</span>{% endif %}
           <p class="voice">
           {%- if not last -%}La première mesure arrive.
+          {%- elif cam.state == 'no_data' and (last.error or '').startswith('Image mal assemblée') -%}{{ last.error }}. Ce chiffre ne serait pas fiable : nous ne le comptons pas, et l'image reste visible 24 h.
           {%- elif cam.state == 'no_data' -%}La caméra ne répond pas. Nous réessayons toutes les {{ cam.interval_s }} s ; la dernière image connue reste affichée.
           {%- elif cam.state == 'alert' -%}Plus de monde que d'habitude à cette heure. Je préviendrais l'accueil.
           {%- elif last.normal is none -%}Pas encore assez de mesures pour connaître la normale de cette heure.
@@ -118,6 +119,7 @@ const latest = {src: shot.getAttribute('src'), when: when.textContent};
 let past = false;                     // an earlier image is on screen: a new measure must not reload the page
 const dmy = t => new Date(t).toLocaleString('fr-FR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
 function showMeasure(p) {
+  const rejected = (p.error || '').startsWith('Image mal assemblée');   // received, but not counted (ADR 0052)
   if (!p.image) {
     hint.hidden = false;
     hint.textContent = p.status === 'no_data' ? 'Pas d\u2019image : la caméra ne répondait pas.' : 'Image effacée : elle a plus de 24 h.';
@@ -125,8 +127,9 @@ function showMeasure(p) {
   }
   shot.src = MEDIA + encodeURIComponent(p.image); shot.hidden = false;
   document.getElementById('shot-none')?.remove();
-  when.textContent = `Image ${p.captured ? 'prise à ' + dmy(p.captured) + ', ' : ''}analysée à ${hhmm(p.t)} · ${p.total} personnes`;
-  back.hidden = false; hint.hidden = true; past = true;
+  when.textContent = `Image ${p.captured ? 'prise à ' + dmy(p.captured) + ', ' : ''}analysée à ${hhmm(p.t)} · ${rejected ? 'non comptée' : p.total + ' personnes'}`;
+  back.hidden = false; hint.hidden = !rejected; past = true;
+  if (rejected) hint.textContent = p.error + '.';
 }
 back.addEventListener('click', () => {
   if (latest.src) shot.src = latest.src;
