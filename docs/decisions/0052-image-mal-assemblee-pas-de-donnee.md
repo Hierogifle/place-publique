@@ -23,7 +23,7 @@ Le code est dans `flowview/integrity.py`, et la calibration dans `scripts/integr
 
 | Images | Nombre | Score |
 |---|---|---|
-| Propres : 269 du jeu de référence et du jeu de contrôle, et 30 du direct d'Arcabulle et de Grizzly | 299 | **0,104 au plus** (ARP-06) |
+| Propres : 269 du jeu de référence et du jeu de contrôle, et 30 du direct d'Arcabulle et de Grizzly | 299 | **0,105 au plus** (ARP-06) |
 | Dédoublées réelles : MTB-40 et le direct de Mont-Blanc | 2 | **0,147** et **0,202** |
 
 **Le seuil est fixé à 0,12**, entre les deux groupes. Avec ce seuil, **aucune image propre n'est rejetée** (0 sur 299).
@@ -34,7 +34,7 @@ Le code est dans `flowview/integrity.py`, et la calibration dans `scripts/integr
 |---|---|
 | 50 % | 268 / 269 |
 | 35 % | 262 / 269 |
-| 20 %, presque invisible | 149 / 269 |
+| 20 %, presque invisible | 147 / 269 |
 
 **Dans le service** (`app/service.py`) :
 - Une image rejetée est enregistrée en « pas de donnée », avec une raison en clair et le score.
@@ -53,3 +53,15 @@ Le test coûte environ 0,2 s par image. Il est couvert par un test automatique.
 - **Deux exemples réels seulement.** Le seuil repose surtout sur les 299 images propres et les doublages artificiels. Un doublage très pâle (copie à 20 %) passe une fois sur deux.
 - **Seul ce défaut est détecté.** Une image figée, coupée ou noire n'est pas reconnue.
 - **Image figée, vue en route :** l'image du direct de Mont-Blanc est identique sur 24 mesures, environ 2 heures. Grizzly renvoie la même image jusqu'à 8 fois de suite, et le service la recompte à chaque fois. Ces points répétés pèsent plus que les autres dans la normale. À traiter : ne compter une image qu'une fois, comme pour la source du lecteur (fiche 0051).
+
+## Correction du 16/12 : la hauteur de travail est bornée
+La revue de sécurité automatique a signalé un risque : une image très haute et très étroite (par exemple 10 × 100 000 px), une fois mise à 1 200 px de large, ferait des millions de lignes. Le test tournerait alors des minutes, ou épuiserait la mémoire, et bloquerait les mesures.
+
+L'image est maintenant réduite pour tenir dans 1 200 × 400 px. Les panoramas, qui sont larges, ne changent presque pas. Seules les images d'Arpette, moins larges, sont un peu plus réduites.
+
+Mesures refaites :
+- image propre la plus haute : 0,105 au lieu de 0,104 ;
+- doublages artificiels à 20 % : 147/269 détectés au lieu de 149 ;
+- le reste est identique.
+
+Un test vérifie qu'une image de 10 × 100 000 px est traitée en moins de 2 s. Les 88 tests passent.

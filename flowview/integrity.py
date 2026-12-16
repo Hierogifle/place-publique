@@ -18,14 +18,16 @@ from PIL import Image
 
 GHOST_MIN = 0.12        # prominence from which an image is called doubled
 WIDTH = 1200            # the image is scaled to this width first: the test is cheap and independent of the size
+MAX_HEIGHT = 400        # ...and to at most this height: a tall, narrow image cannot make the test run for minutes
 MIN_SHIFT = 0.15        # a peak closer than this (in image heights) is the scene's own texture, not a copy
 
 
 def ghost(img: Image.Image) -> tuple[float, float]:
     """(prominence, shift): how strongly the image repeats itself lower down, and by how much of its height."""
     g = img.convert("L")
-    h = max(32, round(g.height * WIDTH / g.width))
-    edges = np.abs(np.diff(np.asarray(g.resize((WIDTH, h), Image.BILINEAR), dtype=np.float32), axis=1))
+    scale = min(WIDTH / g.width, MAX_HEIGHT / g.height)    # panoramas are wide: they always end up WIDTH wide
+    w, h = max(32, round(g.width * scale)), max(32, round(g.height * scale))
+    edges = np.abs(np.diff(np.asarray(g.resize((w, h), Image.BILINEAR), dtype=np.float32), axis=1))
     shifts = np.arange(max(2, h // 20), int(h * 0.7))
     corr = np.empty(len(shifts))
     for i, d in enumerate(shifts):

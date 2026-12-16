@@ -128,6 +128,16 @@ def test_a_doubled_image_gives_no_data_and_keeps_the_proof(tmp_path, monkeypatch
     assert measure(con, FakeDetector(3), cam, tmp_path)["status"] == "ok"
 
 
+def test_doubled_image_test_stays_cheap_on_a_tall_narrow_image():
+    import time
+
+    from flowview.integrity import ghost
+
+    start = time.perf_counter()
+    ghost(Image.new("L", (10, 100_000)))                      # would be 1200 x 12 000 px without the height cap
+    assert time.perf_counter() - start < 2
+
+
 def test_threads_share_the_database_without_losing_a_measure(tmp_path):
     con = db.connect(tmp_path / "t.sqlite")
     cid = db.add_camera(con, "x", "https://example.org/cam.jpg")

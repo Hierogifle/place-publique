@@ -121,3 +121,4 @@ Points d'étape, du plus récent au plus ancien. Les **choix** et leur justifica
   - **Trouvé en route** : MTB-40, dans le jeu de référence, a le même défaut (vérité terrain 0 personne, donc sans effet sur S1 à S5). L'image du direct de Mont-Blanc est figée depuis au moins 2 h, et Grizzly renvoie jusqu'à 8 fois la même image, que le service recompte.
   - **Vérifié en direct à 17 h 06** : Mont-Blanc affiche « ? » et la raison, l'image reste visible 24 h ; Arcabulle et Grizzly sont comptés.
   - Document « Point d'avancement FlowView » et `point-avancement.md` remis à l'état du 16/12 (ils parlaient encore de flou, de YOLO26n, de 40 tests et d'un MLflow absent).
+  - **Revue de sécurité automatique après le push** : une image très haute et étroite aurait fait tourner le test du dédoublement des minutes. La hauteur de travail est bornée à 400 px (fiche 0052, correction) ; scores presque inchangés (image propre la plus haute 0,105) ; un test de temps ; 88 tests passent.
