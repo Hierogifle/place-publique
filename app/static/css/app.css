@@ -50,6 +50,8 @@ button, input, select { font: inherit; color: inherit; }
 .facts { display: grid; grid-template-columns: auto auto 1fr; gap: var(--space-6); align-items: end; padding: var(--space-5); }
 @media (max-width: 700px) { .facts { grid-template-columns: 1fr 1fr; } .voice { grid-column: 1 / -1; } }
 .fig small { display: block; color: var(--muted); font-size: var(--text-sm); }
+.dayline { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: var(--text-sm); }
+.dayline b { display: block; color: var(--ink); font-weight: 500; }
 .big { font-size: var(--text-2xl); font-weight: 300; line-height: 1; color: var(--data); letter-spacing: -.02em; }
 .mid { font-size: var(--text-xl); font-weight: 300; line-height: 1; color: var(--data-2); }
 .alert .big { color: var(--alert); }
@@ -74,6 +76,9 @@ button, input, select { font: inherit; color: inherit; }
 .chart { padding: 0 var(--space-5) var(--space-5); height: 260px; }
 .legend { display: flex; gap: var(--space-4); flex-wrap: wrap; padding: 0 var(--space-5) var(--space-4); color: var(--muted); font-size: var(--text-xs); }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.legend i.band { background: var(--normal); opacity: .67; }
+.legend i.dash { height: 0; border-top: 2px dashed var(--data-2); border-radius: 0; vertical-align: 3px; }
+.fig .range { margin-top: var(--space-1); max-width: 24ch; }
 
 .log { list-style: none; margin: 0; padding: 0 var(--space-3) var(--space-3); }
 .log a { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--space-3); padding: var(--space-3); border-radius: var(--radius-ctl);

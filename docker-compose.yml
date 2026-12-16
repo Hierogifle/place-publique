@@ -15,6 +15,10 @@ services:
       FLOWVIEW_ALLOW_LOCAL: "${FLOWVIEW_ALLOW_LOCAL:-0}"
       # optional: every page then asks for this password (set it yourself, never commit it)
       FLOWVIEW_PASSWORD: "${FLOWVIEW_PASSWORD:-}"
+      # optional live mode (ADR 0049): a video file mounted in /data, or a stream address the station allows;
+      # FLOWVIEW_LINE places the counting line as fractions x0,y0,x1,y1 (default: across, at 60 % of the height)
+      FLOWVIEW_VIDEO: "${FLOWVIEW_VIDEO:-}"
+      FLOWVIEW_LINE: "${FLOWVIEW_LINE:-}"
     restart: unless-stopped
 
   replay:

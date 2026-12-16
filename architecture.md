@@ -1,6 +1,6 @@
 # Architecture : aujourd'hui, en production, et le suivi de la dérive
 
-*Version 1 · 2026-12-16 · fiche [0047](docs/decisions/0047-architecture-de-production.md). L'énoncé demande cette partie « sur le papier » : une architecture qui passe à l'échelle (cloud ou edge) et le suivi de la dérive. Le § 1 décrit ce qui tourne. Le § 2, la production en edge, est **validé par Romuald**. Les §§ 3 à 5 sont **proposés par l'agent**. ✅ = mesuré ou vérifié dans le code ; 🔎 = estimé.*
+*Version 1.1 · 2026-12-16 · fiches [0047](docs/decisions/0047-architecture-de-production.md) et [0049](docs/decisions/0049-suivi-des-personnes-sur-video.md) (mode direct, § 1). L'énoncé demande cette partie « sur le papier » : une architecture qui passe à l'échelle (cloud ou edge) et le suivi de la dérive. Le § 1 décrit ce qui tourne. Le § 2, la production en edge, est **validé par Romuald**. Les §§ 3 à 5 sont **proposés par l'agent**. ✅ = mesuré ou vérifié dans le code ; 🔎 = estimé.*
 
 ## 1. Ce qui tourne aujourd'hui
 
@@ -14,7 +14,10 @@ flowchart LR
     K --> M["Images annotées<br/>2 400 px, gardées 24 h"]
     F["Flask + waitress<br/>tableau de bord, API"] --> DB
     F --> M
+    L["Mode direct (facultatif)<br/>suivi + ligne de comptage,<br/>son propre modèle"] -->|"totaux par minute"| DB
+    L -->|"image analysée, en mémoire"| F
   end
+  V["Vidéo ou flux autorisé<br/>FLOWVIEW_VIDEO"] --> L
   U["Exploitant<br/>navigateur"] -->|"127.0.0.1:5000<br/>mot de passe si exposé"| F
 ```
 
@@ -26,6 +29,7 @@ flowchart LR
 | Stockage | SQLite en mode WAL : un seul écrivain (le planificateur), des lecteurs (Flask) | `app/db.py` | Un fichier, aucun serveur ; suffisant pour une station (veille Q4) |
 | Images | Image annotée réduite à 2 400 px, sans flou, effacée après 24 h ; la pleine résolution n'est jamais écrite | `app/service.py` (`purge_images`) | Fiche 0046 et `conformite.md` |
 | Front et API | Flask, servi par waitress (8 threads) ; `/api/infer` reçoit une image et renvoie les décomptes | `app/__init__.py`, `app/__main__.py` | Énoncé ; waitress tourne aussi sous Windows |
+| Mode direct (facultatif) | Une vidéo ou un flux autorisé ; chaque personne suivie tant qu'elle est dans le champ ; passages comptés sur une ligne ; images sautées si le modèle est en retard ; seuls les totaux par minute sont écrits | `flowview/track.py`, `app/live.py` | Fiche 0049 ; le mode direct de la veille Q4, pour un passage étroit (entrée d'une remontée) |
 | Livraison | GitHub Actions : lint, tests, construction de l'image sur `dev` et `main` ; image publiée sur ghcr.io depuis `main` | `.github/workflows/` | Fiche 0017 |
 | Démo | Profil Compose `demo` : une webcam simulée rejoue les images de référence | `docker-compose.yml`, `scripts/replay.py` | Fiche 0040 |
 
@@ -167,10 +171,11 @@ flowchart LR
 | Architecture edge et centre (§ 2) | ✅ Validée par Romuald le 2026-12-16 |
 | Séparer `web` et `worker`, route `/healthz` (§ 3, étapes 1 et 2) | À construire avant une vraie mise en production |
 | Confiances gardées par mesure, bouton de signalement, détection de caméra déplacée (§ 4) | À construire ; c'est le minimum pour un vrai suivi de dérive |
+| Mode direct sur une vraie vidéo de station | Construit et vérifié sur un panoramique d'image réelle (fiche 0049) ; la marche réelle, les croisements et les groupes restent à vérifier avec une vidéo autorisée |
 | Test de charge (option 2 de l'énoncé : « combien d'analyses simultanées avant dégradation ? ») | Non fait. La mesure par cycle (`notes_cpu.md`) en donne l'ordre de grandeur pour l'inférence ; le front n'est pas mesuré |
 
 ## Sources
 - Énoncé, `sujet/Place_Publique_V2.docx`, partie « Architecture de production » et options ; `docs/sujet-recap.md`.
 - Veille Q4 (architectures), Q5 (MLOps) et Q6 (dérive), avec leurs sources : Flask *Deploying to Production*, SQLite *WAL*, Sculley et al. 2015, Google Cloud *MLOps*, Gama et al. 2014, Rabanser et al. 2019.
 - Mesures : `notes_cpu.md`, `notebooks/03_comparaison_modeles.ipynb`, fiches 0041 à 0046.
-- Code : `app/`, `flowview/`, `.github/workflows/`, `docker-compose.yml`.
+- Code : `app/`, `flowview/`, `.github/workflows/`, `docker-compose.yml`. Mode direct : fiche 0049.

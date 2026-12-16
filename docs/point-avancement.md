@@ -12,7 +12,7 @@ FlowView compte les personnes sur trois webcams panoramiques des Arcs (Arcabulle
 | **1 · Comptage mesuré** | Jeu de référence figé, vérité terrain à la main, baseline, MAE et biais, 10 pires images, seuil écrit avant les résultats, notebook reproductible | ✅ **Fait.** Les 5 seuils sont tenus sur la moitié test, après l'étape 1.8 |
 | **2 · Service de bout en bout** | Ajouter une webcam depuis l'interface, une série d'au moins 48 points, couper la source et voir le trou | ✅ **Critère tenu.** Démo : 54 mesures, 50 réussies, 4 « pas de donnée », 4 alertes |
 | **3 · Fiabiliser et cadrer** | Tests, Docker, CI verte, `conformite.md`, `architecture.md`, veille Q5 à Q8 | 🟡 **Presque.** Tests, Docker, CI, `conformite.md` et `architecture.md` sont faits ; reste la veille finale (auteurs, Q7 à reprendre après la fiche 0046) |
-| Extensions | Mode direct avec suivi, maquette 3D, etc. | ⬜ Pas commencées. Elles ne comptent que si les trois paliers sont validés |
+| Extensions | Mode direct avec suivi, maquette 3D, etc. | 🟡 **Mode direct construit** (fiche 0049) : suivi des personnes sur une vidéo, passages comptés, page « En direct ». Vérifié sur un panoramique d'image réelle, pas encore sur une vraie vidéo de station. Maquette 3D pas commencée |
 
 ## 3. Ce qu'on a fait
 
@@ -88,9 +88,7 @@ Avec YOLO26n (fiches 0042 et 0043) : 8,1 %, 1,13, +0,8 %, 9,4 %, 0,22.
 ## 4. Ce qu'on a oublié ou pas encore fait (vérifié dans le dépôt)
 | Oubli | Pourquoi c'est important |
 |---|---|
-| **Auteurs de la veille non indiqués** | Chacun doit rédiger et défendre au moins 2 questions. La veille v1 (Q1 à Q8) est rédigée, mais la colonne « Auteur » dit « à fixer » |
-| **3 529 images annotées gardées** (682 Mo dans `data/app/media`) | Elles sont floutées, mais le sujet dit de ne garder que la dernière image, jamais archivée. Il faut une règle de conservation |
-| **Temps de calcul dans Docker avec le nouveau réglage non mesuré** 🔎 | Avec l'ancien, une mesure prenait moins de 30 s sur processeur. Les tuiles agrandies coûteront plus |
+| **Auteurs de la veille non indiqués** | Chacun doit rédiger et défendre au moins 2 questions. La veille v2 (16/12) contient nos chiffres et les décisions récentes, mais la colonne « Auteur » dit toujours « à fixer » |
 | **Pas de validation sur une webcam en direct** | Prévue au plan (jeu « terrain » séparé), pour montrer que le modèle tient hors du jeu de référence |
 
 ## 5. Ce qui reste à faire, par priorité
@@ -119,15 +117,17 @@ Avec YOLO26n (fiches 0042 et 0043) : 8,1 %, 1,13, +0,8 %, 9,4 %, 0,22.
    - **Robustesse :** erreur selon le moment, la météo, l'affluence et la caméra.
 3. ✅ **Fait le 2026-12-15 (fiche 0044) :** MLflow, avec 7 configurations comparées dans le notebook 03 (comptage, mAP, temps sur carte graphique et sur processeur), et `notes_cpu.md`. Romuald a choisi YOLO26s pour le service (fiche 0045).
 4. ✅ **`conformite.md` (fiche 0046) et `architecture.md` (fiche 0047, production en edge validée par Romuald) faits.**
-5. **Veille :** chacun signe au moins 2 questions ; Q4 v2 décrit ce qui a été construit ; Q2 reçoit nos vrais chiffres.
+5. **Veille :** chacun signe au moins 2 questions. ✅ v2 faite par l'agent le 16/12 : Q2 a nos chiffres (dont RT-DETR-l, meilleur AP mais comptage deux fois pire), Q4 le schéma de ce qui tourne, Q5 ce qui est fait, Q7 le point ouvert tranché par la fiche 0046.
 6. ✅ **Règle de conservation des images (fiche 0046) :** images analysées gardées 24 h, sans flou, puis effacées ; décomptes gardés.
 7. **Soutenance :** README final, slides et démo répétée. Chacun doit pouvoir expliquer chaque module.
 
 ### Priorité 2 · Ce qui rend le produit vraiment utile
-1. **Une normale lissée et réaliste.** Aujourd'hui, c'est la médiane de la même heure : la courbe fait des escaliers. Elle deviendrait :
-   - **par type de journée :** semaine hors vacances, mercredi de vacances, week-end, vacances scolaires par zone A, B et C (données ouvertes de l'Éducation nationale), jours fériés, Noël et Nouvel An, vacances anglaises et belges ;
-   - **au quart d'heure et lissée** (régression locale), avec une **bande des valeurs habituelles** (10e et 90e centiles) au lieu d'un trait ;
-   - **démarrage à froid :** tant qu'il y a peu de jours, on part du niveau d'affluence du calendrier, déjà utilisé pour le jeu de référence.
+1. 🟡 **Une normale lissée et réaliste.** ✅ Fait le 16/12 (fiche 0048) :
+   - par type de jour : semaine, week-ends et fériés, vacances scolaires (zones A, B et C, Belgique, Pays-Bas, Angleterre) ;
+   - lissée : mesures à moins de 30 minutes de la même heure, les plus proches pesant plus ;
+   - avec une fourchette « 8 jours sur 10 » (10e et 90e centiles), affichée en chiffres et en bande sur la courbe.
+
+   Reste : le démarrage à froid par le niveau d'affluence du calendrier (aujourd'hui, la normale reprend tous les jours tant qu'il y a moins de 3 jours du même type) et les vacances 2025-2026 des pays étrangers.
 2. **Une journée plus longue que l'ouverture.** Pisteurs et dameurs travaillent du **lever au coucher du soleil**, calculés pour Les Arcs. La courbe et le seuil de confiance suivraient ces heures, et non plus une plage fixe.
 3. **Une visionneuse d'image avec zoom :**
    - zoom et déplacement sur l'image floutée en pleine résolution ;
@@ -142,7 +142,7 @@ Avec YOLO26n (fiches 0042 et 0043) : 8,1 %, 1,13, +0,8 %, 9,4 %, 0,22.
    - **Données :** sur un jeu d'entraînement **séparé** du jeu de référence ; sinon, le résultat est faussé.
    - **Suivi :** comparé dans MLflow.
    - **Justification :** l'énoncé le réserve aux classes manquantes, donc il faut l'argumenter comme une adaptation au domaine.
-2. **Mode direct avec suivi** (ByteTrack) : des passages par minute, pas seulement une occupation.
+2. 🟡 **Mode direct avec suivi :** ✅ construit le 16/12 (fiche 0049), des passages par minute en plus de l'occupation. Reste : le vérifier sur une vraie vidéo de station (marche, croisements, groupes).
 3. **Maquette 3D de la station**, avec l'affluence par zone.
 4. **README en anglais, vidéo de démo de 60 s et page de présentation**, avec les résultats mesurés et la protection de la vie privée mises en avant.
 5. **gunicorn et test de charge ; indicateurs de dérive suivis dans MLflow.**

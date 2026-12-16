@@ -5,6 +5,7 @@
   {% if n_alert %}<span class="a">{{ n_alert }} site{{ 's' if n_alert > 1 }} au-dessus de la normale</span>{% endif %}
   {% if n_mute %}<span>{{ n_mute }} caméra{{ 's' if n_mute > 1 }} muette{{ 's' if n_mute > 1 }}</span>{% endif %}
   {% if not n_alert and not n_mute %}<span>Rien à signaler</span>{% endif %}
+  <a class="btn" href="{{ url_for('live_page') }}">En direct</a>
   <a class="btn" href="{{ url_for('new_camera') }}">Ajouter une caméra</a>
 </div>
 {% endblock %}
@@ -29,10 +30,18 @@
         <span><button id="shot-back" class="linkish" type="button" hidden>Revenir à la dernière image</button><span id="shot-hint">Cliquez sur la courbe pour revoir une image des dernières 24 h</span></span>
       </div>
       <div class="facts {{ cam.state }}">
+        {% if last %}{% set kinds = {'semaine': 'jours de semaine', 'repos': 'week-ends et jours fériés', 'vacances': 'jours de vacances scolaires'} %}
+        <p class="dayline">
+          <b>{{ {'semaine': 'Jour de semaine', 'repos': 'Week-end ou jour férié', 'vacances': 'Vacances scolaires'}[last.kind] }}
+          {%- if last.off %} : {{ last.off }}{% endif %}
+          {%- if last.holiday %} · {{ last.holiday }}, jour férié{% endif %}</b>
+          <span>{% if last.basis == 'tous' %}Comparé à tous les jours : pas encore assez de {{ kinds[last.kind] }} mesurés{% elif last.basis %}Comparé aux autres {{ kinds[last.kind] }}, à la même heure{% else %}Comparé aux autres {{ kinds[last.kind] }} dès qu'il y en aura assez{% endif %}</span>
+        </p>{% endif %}
         <div class="fig"><small>Personnes dans les zones</small>
           <div class="big">{% if not last %}…{% elif last.status == 'no_data' %}?{% else %}{{ last.total }}{% endif %}</div></div>
         <div class="fig"><small>D'habitude à cette heure</small>
-          <div class="mid">{% if last and last.normal is not none %}{{ last.normal | round | int }}{% else %}à venir{% endif %}</div></div>
+          <div class="mid">{% if last and last.normal is not none %}{{ last.normal | round | int }}{% else %}à venir{% endif %}</div>
+          {%- if last and last.normal is not none %}<small class="range">entre {{ last.low | round | int }} et {{ last.high | round | int }}, 8 jours sur 10 ({{ last.days }} jours connus)</small>{% endif %}</div>
         <div>
           {% if cam.state == 'alert' %}<span class="pill">Au-dessus de la normale</span>
           {% elif cam.state == 'no_data' %}<span class="pill mute">Pas de donnée</span>{% endif %}
@@ -50,7 +59,7 @@
     <section class="card" aria-labelledby="day-title">
       <div class="card-h"><h2 id="day-title">La journée vue de côté</h2><p>{{ cam.series | length }} mesures</p></div>
       <div class="chart"><canvas id="day" aria-label="Personnes comptées à chaque mesure, normale de l'heure et trous sans donnée"></canvas></div>
-      <div class="legend"><span><i style="background:var(--data)"></i>Personnes comptées</span><span><i style="background:var(--normal)"></i>D'habitude à cette heure</span><span><i style="background:var(--alert)"></i>Au-dessus de la normale</span><span><i style="background:var(--mist)"></i>Pas de donnée</span></div>
+      <div class="legend"><span><i style="background:var(--data)"></i>Personnes comptées</span><span><i class="dash"></i>D'habitude à cette heure</span><span><i class="band"></i>8 jours sur 10</span><span><i style="background:var(--alert)"></i>Au-dessus de la normale</span><span><i style="background:var(--mist)"></i>Pas de donnée</span></div>
     </section>
 
     <section class="card" aria-labelledby="strip-title">
@@ -128,19 +137,25 @@ back.addEventListener('click', () => {
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const hhmm = t => new Date(t).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
 function draw(s) {
-  const max = Math.max(5, ...s.map(p => Math.max(p.total ?? 0, p.normal ?? 0))) * 1.1;
+  const max = Math.max(5, ...s.map(p => Math.max(p.total ?? 0, p.high ?? 0))) * 1.1;
   const labels = s.map(p => hhmm(p.t));
   const data = {labels, datasets: [
     {type: 'bar', label: 'Pas de donnée', data: s.map(p => p.status === 'no_data' ? max : null), backgroundColor: css('--mist'), barPercentage: 1, categoryPercentage: 1, order: 3},
-    {type: 'line', label: 'D\u2019habitude', data: s.map(p => p.normal), borderColor: css('--normal'), backgroundColor: css('--normal') + '66', fill: true, pointRadius: 0, stepped: 'middle', spanGaps: true, order: 2},
-    {type: 'line', label: 'Personnes', data: s.map(p => p.total), borderColor: css('--data'), backgroundColor: css('--data') + '22', fill: true, spanGaps: false, tension: .25, order: 1,
+    {type: 'line', label: 'Bas habituel', data: s.map(p => p.low), borderColor: 'transparent', pointRadius: 0, spanGaps: true, tension: .3, fill: false, order: 4},
+    {type: 'line', label: 'Haut habituel', data: s.map(p => p.high), borderColor: 'transparent', backgroundColor: css('--normal') + 'aa', pointRadius: 0, spanGaps: true, tension: .3, fill: '-1', order: 4},
+    {type: 'line', label: 'D\u2019habitude', data: s.map(p => p.normal), borderColor: css('--data-2'), borderWidth: 1.5, borderDash: [4, 3], fill: false, pointRadius: 0, spanGaps: true, tension: .3, order: 2},
+    {type: 'line', label: 'Personnes', data: s.map(p => p.total), borderColor: css('--data'), borderWidth: 2, fill: false, spanGaps: false, tension: .25, order: 1,
       pointRadius: s.map(p => p.alert ? 4 : 0), pointBackgroundColor: css('--alert'), pointBorderColor: css('--alert'),
       segment: {borderColor: c => s[c.p1DataIndex].alert ? css('--alert') : css('--data')}},
   ]};
   const opts = {animation: false, maintainAspectRatio: false,
     interaction: {mode: 'index', intersect: false},
-    plugins: {legend: {display: false}, tooltip: {filter: i => i.raw !== null && i.raw !== undefined,
-      callbacks: {label: i => i.dataset.label === 'Pas de donnée' ? 'Pas de donnée' : `${i.dataset.label} : ${Math.round(i.raw)}`}}},
+    plugins: {legend: {display: false}, tooltip: {filter: i => i.raw !== null && i.raw !== undefined && !i.dataset.label.endsWith('habituel'),
+      callbacks: {label: i => {
+        if (i.dataset.label === 'Pas de donnée') return 'Pas de donnée';
+        const p = s[i.dataIndex];
+        if (i.dataset.label.startsWith('D') && p.low !== null) return `${i.dataset.label} : ${Math.round(i.raw)} (entre ${Math.round(p.low)} et ${Math.round(p.high)})`;
+        return `${i.dataset.label} : ${Math.round(i.raw)}`; }}}},
     onClick: (e, els) => { if (els.length) showMeasure(window.daySeries[els[0].index]); },
     onHover: (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : 'default'; },
     scales: {x: {ticks: {color: css('--muted'), maxTicksLimit: 8}, grid: {display: false}},

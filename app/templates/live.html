@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}En direct · FlowView{% endblock %}
+{% block summary %}
+<div class="summary"><a class="btn" href="{{ url_for('dashboard') }}">Tableau de bord</a></div>
+{% endblock %}
+{% block body %}
+<main class="grid">
+  <div class="col">
+    <section class="card" aria-labelledby="live-title">
+      <div class="hero-h">
+        <div><h1 id="live-title">En direct</h1>
+          <p>Chaque personne est suivie d'une image à l'autre tant qu'elle reste dans le champ ; la ligne jaune compte les passages.</p></div>
+      </div>
+      {% if live.configured %}
+      <figure class="shot" style="margin-top:0">
+        <img id="live" src="{{ url_for('live_stream') }}" alt="Vidéo analysée en direct : personnes encadrées, trajectoires et ligne de comptage">
+      </figure>
+      <div class="facts">
+        <div class="fig"><small>Dans l'image</small><div class="big" id="people">{{ state.people }}</div></div>
+        <div class="fig"><small>Passages {{ live.directions[0] }}</small><div class="mid" id="fwd">{{ state.forward }}</div></div>
+        <div class="fig"><small>Passages {{ live.directions[1] }}</small><div class="mid" id="bwd">{{ state.backward }}</div></div>
+      </div>
+      <p class="dayline" style="padding:0 var(--space-5) var(--space-5)"><span id="pace">{% if state.analysed_per_s %}{{ '%.1f' | format(state.analysed_per_s) | replace('.', ',') }} images analysées par seconde{% else %}Démarrage du modèle…{% endif %}</span>
+        <span id="err" class="err">{{ state.error or '' }}</span></p>
+      {% else %}
+      <p class="voice" style="padding:var(--space-5)">Aucune source vidéo n'est branchée. Lancez le service avec <code>FLOWVIEW_VIDEO</code> : un fichier vidéo, rejoué en boucle, ou l'adresse d'un flux autorisé par la station (RTSP, HLS). <code>FLOWVIEW_LINE</code> place la ligne de comptage.</p>
+      {% endif %}
+    </section>
+  </div>
+  <aside class="col">
+    <section class="card" aria-labelledby="min-title">
+      <div class="card-h"><h2 id="min-title">Minute par minute</h2><p>gardé en base</p></div>
+      <table class="zones" id="minutes">
+        <thead><tr><th>Minute</th><th>Passages</th><th>Au plus</th></tr></thead>
+        <tbody>{% for m in minutes[-12:] | reverse %}<tr><td>{{ m.minute_utc | local('%H:%M') }}</td><td>{{ m.forward + m.backward }}</td><td>{{ m.people_max }}</td></tr>{% else %}<tr><td colspan="3">La première minute arrive.</td></tr>{% endfor %}</tbody>
+      </table>
+      <p class="dayline" style="padding:var(--space-3) var(--space-5) var(--space-5)">Seuls ces chiffres sont gardés. Les numéros de suivi restent en mémoire, le temps qu'une personne est dans le champ.</p>
+    </section>
+  </aside>
+</main>
+<script>
+const hm = t => new Date(t).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'});
+async function tick() {
+  try {
+    const r = await (await fetch('{{ url_for("api_live") }}')).json();
+    if (!r.configured) return;
+    document.getElementById('people').textContent = r.people;
+    document.getElementById('fwd').textContent = r.forward;
+    document.getElementById('bwd').textContent = r.backward;
+    document.getElementById('pace').textContent = r.analysed_per_s ? `${r.analysed_per_s.toLocaleString('fr-FR', {maximumFractionDigits: 1})} images analysées par seconde` : 'Démarrage du modèle…';
+    document.getElementById('err').textContent = r.error || '';
+    const rows = r.minutes.slice(-12).reverse().map(m => `<tr><td>${hm(m.minute_utc)}</td><td>${m.forward + m.backward}</td><td>${m.people_max}</td></tr>`);
+    document.querySelector('#minutes tbody').innerHTML = rows.join('') || '<tr><td colspan="3">La première minute arrive.</td></tr>';
+  } catch (e) { /* the next tick retries */ }
+}
+setInterval(tick, 1000);
+</script>
+{% endblock %}

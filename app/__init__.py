@@ -26,6 +26,7 @@ from PIL import Image
 
 from app import db
 from app.inference import CLASSES, Detector, annotate, count
+from app.live import Live
 from app.service import ALLOW_LOCAL, LOCAL_TZ, Scheduler, UnsafeURL, check_url, measure, purge_images, series
 from flowview.zones import load_zones
 
@@ -190,5 +191,32 @@ def create_app(config: dict | None = None) -> Flask:
         return jsonify(counts=res.counts, zones=res.zones, total=res.total,
                        image=url_for("media_file", name=name, _external=True))
 
-    app.extensions["flowview"] = {"con": con, "scheduler": sched, "detector": detector}
+    # live mode (ADR 0049): its own detector, so that a video never holds up the measures of the cameras
+    live = app.config.get("LIVE") or Live(con, app.config["DETECTOR"] or (Detector() if os.environ.get("FLOWVIEW_VIDEO")
+                                                                         else detector))
+
+    if sched:
+        live.start()                                 # counts from the start, not from the first visit
+
+    @app.get("/live")
+    def live_page():
+        live.start()
+        return render_template("live.html", live=live, now=datetime.now(LOCAL_TZ), state=live.snapshot(),
+                               minutes=db.live_minutes(con, live.source) if live.configured else [])
+
+    @app.get("/live/stream")
+    def live_stream():
+        if not live.configured:
+            abort(404)
+        live.start()
+        if not live.open_stream():
+            return Response("Trop de spectateurs en même temps ; les chiffres restent à jour sur la page.", 503)
+        return Response(live.frames(), mimetype="multipart/x-mixed-replace; boundary=frame")
+
+    @app.get("/api/live")
+    def api_live():
+        return jsonify(configured=live.configured, **live.snapshot(),
+                       minutes=db.live_minutes(con, live.source, 30) if live.configured else [])
+
+    app.extensions["flowview"] = {"con": con, "scheduler": sched, "detector": detector, "live": live}
     return app

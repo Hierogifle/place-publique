@@ -32,6 +32,15 @@ CREATE TABLE IF NOT EXISTS measures (
     attempts INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS measures_cam_time ON measures (camera_id, fetched_utc);
+CREATE TABLE IF NOT EXISTS live_minutes (   -- live mode (ADR 0049): counts per minute, never a person
+    source TEXT NOT NULL,
+    minute_utc TEXT NOT NULL,
+    forward INTEGER NOT NULL,            -- passages across the line, each direction
+    backward INTEGER NOT NULL,
+    people_max INTEGER NOT NULL,         -- people in view, most and mean over the minute
+    people_mean REAL NOT NULL,
+    PRIMARY KEY (source, minute_utc)
+);
 """
 
 
@@ -120,3 +129,16 @@ def forget_image(con: sqlite3.Connection, measure_id: int) -> None:
     """The image is erased; the counts of the measure stay."""
     con.execute("UPDATE measures SET image = NULL WHERE id = ?", (measure_id,))
     con.commit()
+
+
+def add_live_minute(con: sqlite3.Connection, source: str, minute_utc: str, forward: int, backward: int,
+                    people_max: int, people_mean: float) -> None:
+    con.execute("INSERT OR REPLACE INTO live_minutes VALUES (?,?,?,?,?,?)",
+                (source, minute_utc, forward, backward, people_max, round(people_mean, 1)))
+    con.commit()
+
+
+def live_minutes(con: sqlite3.Connection, source: str, limit: int = 60) -> list[dict]:
+    rows = con.execute("SELECT * FROM live_minutes WHERE source = ? ORDER BY minute_utc DESC LIMIT ?",
+                       (source, limit)).fetchall()
+    return [dict(r) for r in reversed(rows)]

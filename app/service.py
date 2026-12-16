@@ -8,12 +8,14 @@ from __future__ import annotations
 import http.client
 import io
 import ipaddress
+import json
 import os
 import socket
 import ssl
 import time
 import urllib.parse
-from datetime import UTC, datetime, timedelta
+from bisect import bisect_left, bisect_right
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from statistics import median
 from zoneinfo import ZoneInfo
@@ -96,7 +98,10 @@ def _get(url: str, allow_local: bool) -> tuple[bytes, str | None]:
 # Alert rule (proposed by the agent, ADR 0038): above the usual level for this hour of the day.
 ALERT_RATIO = 1.5          # at least 50 % above the normal
 ALERT_MIN_GAP = 5          # and at least 5 people more, so that 2 instead of 1 never raises an alert
-NORMAL_MIN_POINTS = 3      # a normal needs at least 3 earlier measures at the same hour
+NORMAL_MIN_POINTS = 3      # a normal needs at least 3 earlier measures at the same hour (normal_of)
+NORMAL_MIN_DAYS = 3        # the usual level needs at least 3 earlier days of the same kind (usual)
+NORMAL_WINDOW_MIN = 30     # measures within 30 min of the same time of day count, weighted by closeness
+HISTORY_ROWS = 40_000      # history read to compute the usual level: about 4 months at one measure every 5 min
 
 
 def fetch(url: str, retries: int = RETRIES, wait_s: float = RETRY_WAIT_S,
@@ -157,16 +162,137 @@ def purge_images(con, media_dir: Path, keep_s: int = KEEP_IMAGES_S, now: datetim
     return erased
 
 
-def local_hour(m: dict) -> int:
+def local_time(m: dict) -> datetime:
+    """Local time of a measure: when the picture was taken if the source says so, else when it was fetched."""
     t = datetime.fromisoformat(m["captured_utc"] or m["fetched_utc"])
     if t.tzinfo is None:
         t = t.replace(tzinfo=UTC)
-    return t.astimezone(LOCAL_TZ).hour
+    return t.astimezone(LOCAL_TZ)
+
+
+def local_hour(m: dict) -> int:
+    return local_time(m).hour
+
+
+def easter(year: int) -> date:
+    """Easter Sunday, Gregorian calendar (anonymous algorithm, Meeus/Jones/Butcher)."""
+    a, b, c = year % 19, year // 100, year % 100
+    d, e = b // 4, b % 4
+    g = (8 * b + 13) // 25
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = c // 4, c % 4
+    lw = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 19 * lw) // 433
+    month = (h + lw - 7 * m + 90) // 25
+    return date(year, month, (h + lw - 7 * m + 33 * month + 19) % 32)
+
+
+def public_holidays(year: int) -> dict[date, str]:
+    """The 11 public holidays of metropolitan France (Code du travail, art. L3133-1)."""
+    e = easter(year)
+    return {date(year, 1, 1): "Jour de l'an", e + timedelta(days=1): "Lundi de Pâques", date(year, 5, 1): "Fête du travail",
+            date(year, 5, 8): "Victoire 1945", e + timedelta(days=39): "Ascension", e + timedelta(days=50): "Lundi de Pentecôte",
+            date(year, 7, 14): "Fête nationale", date(year, 8, 15): "Assomption", date(year, 11, 1): "Toussaint",
+            date(year, 11, 11): "Armistice", date(year, 12, 25): "Noël"}
+
+
+SCHOOL_HOLIDAYS_FILE = Path("configs/vacances_scolaires.json")
+_school: list[tuple[date, date, str, list[str]]] | None = None
+_labels: dict[str, str] = {}
+
+
+def _load_school() -> list[tuple[date, date, str, list[str]]]:
+    global _school, _labels
+    if _school is None:
+        cfg = json.loads(SCHOOL_HOLIDAYS_FILE.read_text(encoding="utf-8")) if SCHOOL_HOLIDAYS_FILE.exists() else {}
+        _labels = cfg.get("labels", {})
+        _school = [(date.fromisoformat(p["first"]), date.fromisoformat(p["last"]), p["name"], p["zones"])
+                   for p in cfg.get("periods", [])]
+    return _school
+
+
+def school_holidays(d: date) -> list[str]:
+    """Groups on school holiday that day (French zones A, B, C; BE-FR, BE-NL, NL-N/M/Z, UK), from
+    configs/vacances_scolaires.json."""
+    return sorted({z for first, last, _, zones in _load_school() if first <= d <= last for z in zones})
+
+
+def who_is_off(groups: list[str]) -> str:
+    """'zones A et C, Flandre et Pays-Bas': the groups on holiday, in words, French zones first."""
+    _load_school()
+    fr = [g for g in groups if g in ("A", "B", "C")]
+    parts = [("zone " if len(fr) == 1 else "zones ") + and_join(fr)] if fr else []
+    for g in groups:
+        label = _labels.get(g, g)
+        if g not in fr and label not in parts:
+            parts.append(label)
+    return and_join(parts)
+
+
+def and_join(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " et " + items[-1] if items else ""
+
+
+def day_kind(d: date) -> str:
+    """The kind of day a measure is compared with: a ski area fills up when people are off.
+
+    'vacances': at least one group is on school holiday (French zone, Belgium, the Netherlands or England; weekends
+    included): the ski area fills up with foreign skiers too; 'repos': Saturday, Sunday or public
+    holiday outside school holidays; 'semaine': the rest."""
+    if school_holidays(d):
+        return "vacances"
+    return "repos" if d.weekday() >= 5 or d in public_holidays(d.year) else "semaine"
 
 
 def normal_of(earlier: list[int]) -> float | None:
     """The normal for an hour: median of the earlier measures at the same local hour (capture time when known)."""
     return float(median(earlier)) if len(earlier) >= NORMAL_MIN_POINTS else None
+
+
+def weighted_quantiles(values: list[float], weights: list[float], qs: tuple[float, ...]) -> list[float]:
+    """Quantiles of a weighted sample, interpolated between the weighted mid-points (Hyndman and Fan, type 5)."""
+    pairs = sorted(zip(values, weights, strict=True))
+    total = sum(w for _, w in pairs)
+    cum, mids = 0.0, []
+    for _, w in pairs:
+        mids.append((cum + w / 2) / total)
+        cum += w
+    out = []
+    for q in qs:
+        if q <= mids[0]:
+            out.append(float(pairs[0][0]))
+        elif q >= mids[-1]:
+            out.append(float(pairs[-1][0]))
+        else:
+            i = bisect_left(mids, q)
+            (v0, _), (v1, _) = pairs[i - 1], pairs[i]
+            out.append(v0 + (v1 - v0) * (q - mids[i - 1]) / (mids[i] - mids[i - 1]))
+    return out
+
+
+def usual(days: dict[date, tuple[list[int], list[int]]], minute: int, window: int = NORMAL_WINDOW_MIN,
+          min_days: int = NORMAL_MIN_DAYS) -> dict | None:
+    """The usual level at a time of day, from earlier days: {normal, low, high, days} or None.
+
+    days maps a date to its measures (minutes since local midnight, sorted, and the matching totals). Measures within
+    `window` minutes count with a tricube weight (1 - (gap/window)^3)^3: a local smoothing, so the normal does not
+    jump from one hour to the next. Each day weighs the same whatever its number of measures. normal is the weighted
+    median, low and high the 10th and 90th percentiles: 8 days out of 10 stay inside the band."""
+    values, weights = [], []
+    for mins, totals in days.values():
+        picks = [(totals[i], abs(mins[i] - minute))
+                 for i in range(bisect_left(mins, minute - window), bisect_right(mins, minute + window))]
+        if not picks:
+            continue
+        for v, gap in picks:
+            values.append(v)
+            weights.append((1 - (gap / (window + 1)) ** 3) ** 3 / len(picks))
+    n_days = sum(1 for mins, _ in days.values()
+                 if bisect_right(mins, minute + window) > bisect_left(mins, minute - window))
+    if n_days < min_days:
+        return None
+    low, mid, high = weighted_quantiles(values, weights, (0.1, 0.5, 0.9))
+    return {"normal": mid, "low": low, "high": high, "days": n_days}
 
 
 def is_alert(total: int | None, normal: float | None) -> bool:
@@ -175,19 +301,45 @@ def is_alert(total: int | None, normal: float | None) -> bool:
     return total >= ALERT_RATIO * normal and total - normal >= ALERT_MIN_GAP
 
 
-def series(con, cam_id: int, limit: int = 500) -> list[dict]:
-    """Measures in time order with their normal and alert flag; no_data points keep total = None."""
-    hist = db.measures(con, cam_id, limit)
-    out, by_hour = [], {}
-    for m in hist:
-        n = None
+def series(con, cam_id: int, limit: int = 500, history: int = HISTORY_ROWS) -> list[dict]:
+    """The last `limit` measures in time order, each with the usual level and the alert flag; no_data points keep
+    total = None.
+
+    The usual level of a measure comes from the earlier days of the same kind (working day, weekend and public
+    holiday, or school holidays), around the same time of day (usual): 'normal' is its median, 'low' and 'high' the
+    band 8 days out of 10 stay in. While fewer than 3 days of that kind are known, every kind of day is used
+    ('basis' = 'tous'). Up to `history` earlier measures are read for that."""
+    hist = db.measures(con, cam_id, max(limit, history))
+    out = []
+    by_kind: dict[str, dict[date, tuple[list[int], list[int]]]] = {}
+    every: dict[date, tuple[list[int], list[int]]] = {}
+    start = len(hist) - limit
+    for idx, m in enumerate(hist):
+        t = local_time(m)
+        d, minute = t.date(), t.hour * 60 + t.minute
+        kind = day_kind(d)
+        u = basis = None
         if m["status"] == "ok":
-            earlier = by_hour.setdefault(local_hour(m), [])
-            n = normal_of(earlier)
-            earlier.append(m["total"])
+            if idx >= start:
+                same = {k: v for k, v in by_kind.get(kind, {}).items() if k != d}
+                u, basis = usual(same, minute), kind
+                if u is None:
+                    u, basis = usual({k: v for k, v in every.items() if k != d}, minute), "tous"
+                basis = basis if u is not None else None
+            for store in (by_kind.setdefault(kind, {}), every):
+                mins, totals = store.setdefault(d, ([], []))
+                i = bisect_right(mins, minute)
+                mins.insert(i, minute)
+                totals.insert(i, m["total"])
+        if idx < start:
+            continue
+        n = u["normal"] if u else None
         out.append({"id": m["id"], "t": m["fetched_utc"], "captured": m["captured_utc"], "status": m["status"],
-                    "total": m["total"], "normal": n, "alert": is_alert(m["total"], n), "image": m["image"],
-                    "zones": m["zones"], "counts": m["counts"]})
+                    "total": m["total"], "normal": n, "low": u["low"] if u else None, "high": u["high"] if u else None,
+                    "days": u["days"] if u else 0, "basis": basis, "kind": kind,
+                    "holiday": public_holidays(t.year).get(d), "school_zones": (off := school_holidays(d)),
+                    "off": who_is_off(off),
+                    "alert": is_alert(m["total"], n), "image": m["image"], "zones": m["zones"], "counts": m["counts"]})
     return out
 
 

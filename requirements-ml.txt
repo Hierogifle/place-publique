@@ -1,5 +1,6 @@
 # Model and notebook (not needed by the unit tests): pip install -r requirements-ml.txt
 ultralytics>=8.4
+scipy>=1.11          # live mode tracker (flowview/track.py, ADR 0049); ultralytics does not pull it
 pandas>=2.2
 nbformat>=5.10
 nbconvert>=7.16

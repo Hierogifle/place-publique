@@ -1,4 +1,5 @@
 """Step 2 service: storage, missing images, alert rule, front and API (with a fake detector, no model)."""
+import html
 import io
 import os
 import threading
@@ -8,7 +9,17 @@ from PIL import Image
 
 from app import create_app, db
 from app.inference import annotate, count
-from app.service import is_alert, measure, normal_of, series
+from app.service import (
+    day_kind,
+    easter,
+    is_alert,
+    measure,
+    normal_of,
+    public_holidays,
+    school_holidays,
+    series,
+    who_is_off,
+)
 
 
 class FakeDetector:
@@ -119,7 +130,7 @@ def test_series_keeps_gaps(tmp_path):
     con = db.connect(tmp_path / "c.sqlite")
     cid = db.add_camera(con, "x", "http://x/y.jpg")
     for i, total in enumerate([10, 10, 10, None, 40]):
-        t = f"2026-01-10T09:0{i}:00+00:00"
+        t = f"2026-01-{12 + i}T09:00:00+00:00"                      # Monday 12 to Friday 16 January
         if total is None:
             db.add_measure(con, cid, "no_data", fetched_utc=t, error="timeout")
         else:
@@ -127,6 +138,80 @@ def test_series_keeps_gaps(tmp_path):
     s = series(con, cid)
     assert [p["total"] for p in s] == [10, 10, 10, None, 40]
     assert s[3]["status"] == "no_data" and s[4]["normal"] == 10 and s[4]["alert"]
+
+
+def test_holidays_and_kinds_of_day():
+    from datetime import date
+    assert [easter(y) for y in (2025, 2026, 2027)] == [date(2025, 4, 20), date(2026, 4, 5), date(2027, 3, 28)]
+    h = public_holidays(2027)
+    assert len(h) == 11 and h[date(2027, 3, 29)] == "Lundi de Pâques" and h[date(2027, 5, 6)] == "Ascension"
+    assert day_kind(date(2026, 12, 16)) == "semaine"      # a Wednesday
+    assert day_kind(date(2026, 12, 12)) == "repos"        # a Saturday
+    assert day_kind(date(2026, 11, 11)) == "repos"        # Armistice, a Wednesday outside school holidays
+    assert day_kind(date(2026, 12, 25)) == "vacances"     # Christmas falls in the school holidays
+
+
+def test_school_holidays_by_zone():
+    from datetime import date
+    assert school_holidays(date(2026, 12, 18)) == []                    # last day of class
+    assert school_holidays(date(2026, 12, 19))[:3] == ["A", "B", "C"]   # Christmas holidays, every zone
+    assert who_is_off(school_holidays(date(2026, 12, 21))) == \
+        "zones A, B et C, Belgique francophone, Flandre, Pays-Bas et Angleterre"
+    assert who_is_off(school_holidays(date(2027, 2, 9))) == "zone C et Flandre"
+    assert school_holidays(date(2027, 3, 30)) == ["BE-NL", "UK"]                    # Easter abroad only
+    assert day_kind(date(2027, 3, 30)) == "vacances"
+    assert school_holidays(date(2027, 2, 15)) == ["A", "C", "NL-Z", "UK"]   # winter holidays are staggered
+    assert school_holidays(date(2027, 3, 7)) == ["B", "BE-FR"] and school_holidays(date(2027, 3, 8)) == []
+    assert day_kind(date(2027, 2, 9)) == "vacances"                     # a Tuesday, zone C off
+
+
+def test_normal_compares_days_off_with_days_off(tmp_path):
+    con = db.connect(tmp_path / "c.sqlite")
+    cid = db.add_camera(con, "x", "http://x/y.jpg")
+    # 10:00 local time (09:00 UTC in winter): working days with 10 people, days off with 40
+    days = [("2027-01-04", 10), ("2027-01-05", 10), ("2027-01-06", 10),       # Monday to Wednesday
+            ("2027-01-09", 40), ("2027-01-10", 40), ("2027-01-16", 40),       # Saturdays and a Sunday
+            ("2027-01-17", 42), ("2027-01-18", 11)]                            # a Sunday, then a Monday
+    for d, total in days:
+        db.add_measure(con, cid, "ok", total=total, fetched_utc=f"{d}T09:00:00+00:00")
+    s = series(con, cid)
+    assert s[3]["normal"] == 10 and s[3]["basis"] == "tous"          # too few days off yet: all days
+    assert s[6]["normal"] == 40 and s[6]["basis"] == "repos" and not s[6]["alert"]
+    assert s[7]["normal"] == 10 and s[7]["basis"] == "semaine" and not s[7]["alert"]
+    assert s[0]["holiday"] is None
+    db.add_measure(con, cid, "ok", total=45, fetched_utc="2027-03-29T08:00:00+00:00")   # Easter Monday, 10:00 CEST
+    assert series(con, cid)[-1]["holiday"] == "Lundi de Pâques"
+
+
+def test_dashboard_names_the_kind_of_day(app, tmp_path):
+    con = db.connect(tmp_path / "t.sqlite")
+    cid = db.add_camera(con, "Grizzly", "http://127.0.0.1:9/cam.jpg")
+    for d in ("2027-02-08", "2027-02-09", "2027-02-10", "2027-02-15"):      # zone C off, then zones A and C
+        db.add_measure(con, cid, "ok", total=30, fetched_utc=f"{d}T09:00:00+00:00")
+    page = html.unescape(app.test_client().get("/").get_data(as_text=True))
+    assert "Vacances scolaires : zones A et C, Pays-Bas et Angleterre" in page
+    assert "Comparé aux autres jours de vacances scolaires, à la même heure" in page
+
+
+def test_usual_level_is_smoothed_and_has_a_band():
+    from datetime import date
+
+    from app.service import usual, weighted_quantiles
+    assert weighted_quantiles([1, 2, 3], [1, 1, 1], (0.5,)) == [2]
+    assert weighted_quantiles([0, 10], [3, 1], (0.5,))[0] < 5               # the heavier value pulls the median
+    # ten days with one measure at 10:00 (600 min): 10, 20, ..., 100
+    days = {date(2027, 1, d): ([600], [10 * d]) for d in range(1, 11)}
+    u = usual(days, 600)
+    assert u["days"] == 10 and u["normal"] == 55 and u["low"] == 15 and u["high"] == 95   # type 5 quantiles
+    assert usual(days, 600 + 31) is None                                   # nothing within 30 min
+    assert usual({date(2027, 1, 1): ([600], [10]), date(2027, 1, 2): ([600], [10])}, 600) is None   # 2 days only
+    # a day with many measures weighs as much as a day with one
+    crowded = {date(2027, 1, 1): ([590, 595, 600, 605, 610], [100] * 5),
+               date(2027, 1, 2): ([600], [10]), date(2027, 1, 3): ([600], [10])}
+    assert usual(crowded, 600)["normal"] == 10
+    # closer measures weigh more: 10 at the same minute, 90 twenty-five minutes away
+    near = {date(2027, 1, d): ([600, 625], [10, 90]) for d in range(1, 4)}
+    assert usual(near, 600)["normal"] < 50
 
 
 def test_front_add_camera_and_api(app):
