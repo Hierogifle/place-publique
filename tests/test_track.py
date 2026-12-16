@@ -119,7 +119,8 @@ def test_live_page_counts_a_video_and_keeps_only_minutes(tmp_path):
     assert r["backward"] == 1          # walking right across a line drawn top to bottom
     rows = db.live_minutes(con, video)
     assert rows and sum(m["forward"] + m["backward"] for m in rows) == 1 and set(rows[0]) == {
-        "source", "minute_utc", "forward", "backward", "people_max", "people_mean"}
+        "minute_utc", "forward", "backward", "people_max", "people_mean"}     # never the source address
+    assert video not in c.get("/api/live").get_data(as_text=True)
 
 
 def test_live_page_without_a_source_says_how_to_plug_one(tmp_path):
@@ -140,3 +141,16 @@ def test_live_stream_seats_are_limited_and_freed():
     assert all(live.open_stream() for _ in range(MAX_VIEWERS)) and not live.open_stream()
     list(live.frames())
     assert live.viewers == MAX_VIEWERS - 1 and live.open_stream()
+
+
+def test_a_stream_ends_and_frees_its_seat_when_the_video_ends():
+    import threading
+
+    from app.live import Live
+    live = Live(None, None, source="x.mp4")
+    live.jpeg = b"jpeg"
+    live._thread = threading.Thread(target=lambda: None)
+    live._thread.start()
+    live._thread.join()                            # the capture is over, the viewer is still connected
+    assert live.open_stream()
+    assert list(live.frames()) == [] and live.viewers == 0

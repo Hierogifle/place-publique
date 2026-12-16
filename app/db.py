@@ -139,6 +139,7 @@ def add_live_minute(con: sqlite3.Connection, source: str, minute_utc: str, forwa
 
 
 def live_minutes(con: sqlite3.Connection, source: str, limit: int = 60) -> list[dict]:
-    rows = con.execute("SELECT * FROM live_minutes WHERE source = ? ORDER BY minute_utc DESC LIMIT ?",
-                       (source, limit)).fetchall()
+    # not the source: a stream address may hold a user name and password
+    rows = con.execute("SELECT minute_utc, forward, backward, people_max, people_mean FROM live_minutes "
+                       "WHERE source = ? ORDER BY minute_utc DESC LIMIT ?", (source, limit)).fetchall()
     return [dict(r) for r in reversed(rows)]

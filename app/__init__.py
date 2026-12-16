@@ -169,7 +169,8 @@ def create_app(config: dict | None = None) -> Flask:
     @app.get("/api/cameras/<int:cam_id>/series")
     def api_series(cam_id: int):
         db.camera(con, cam_id) or abort(404)
-        return jsonify(series(con, cam_id, limit=request.args.get("limit", 300, type=int)))
+        limit = min(max(request.args.get("limit", 300, type=int), 1), 1000)    # each point costs a normal
+        return jsonify(series(con, cam_id, limit=limit))
 
     @app.post("/api/infer")
     def api_infer():

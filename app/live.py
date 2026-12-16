@@ -140,7 +140,8 @@ class Live:
                         frame_no += 1
         except Exception as e:  # noqa: BLE001 - the live page shows the error instead of a frozen picture
             with self.lock:
-                self.state["error"] = f"Arrêt du direct : {e}"
+                self.state["error"] = "Arrêt du direct : la vidéo n'a pas pu être lue ou analysée."
+            print(f"live mode stopped: {type(e).__name__}", flush=True)     # no message: it may quote the address
         finally:
             self._save(minute, acc)
             cap.release()
@@ -161,13 +162,16 @@ class Live:
 
     def frames(self):
         """MJPEG: the latest analysed frame, a few times a second. Call open_stream() first; leaving frees the seat."""
-        last = None
+        last, sent = None, 0.0
         try:
             while not self._stop.is_set():
                 with self.lock:
-                    jpeg = self.jpeg
-                if jpeg is not None and jpeg is not last:
-                    last = jpeg
+                    jpeg, running = self.jpeg, self.state["running"]
+                if not running and self._thread is not None and not self._thread.is_alive():
+                    break                                   # the video ended: free the seat
+                # a new frame, or the same one every 2 s, so that a viewer who left is noticed
+                if jpeg is not None and (jpeg is not last or time.monotonic() - sent > 2):
+                    last, sent = jpeg, time.monotonic()
                     yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + jpeg + b"\r\n"
                 time.sleep(0.1)
         finally:
