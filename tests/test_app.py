@@ -118,7 +118,7 @@ def test_a_doubled_image_gives_no_data_and_keeps_the_proof(tmp_path, monkeypatch
     doubled[100:] = 0.5 * a[100:] + 0.5 * a[:-100]           # the scene again, 100 px lower and see-through
     clean, bad = (Image.fromarray(x.astype(np.uint8)).convert("RGB") for x in (a, doubled))
     received = iter([bad, clean])
-    monkeypatch.setattr(service, "fetch", lambda *args, **kw: (next(received), None, 1))
+    monkeypatch.setattr(service, "fetch", lambda *args, **kw: (img := next(received), None, 1, str(id(img))))
     con = db.connect(tmp_path / "g.sqlite")
     cam = db.camera(con, db.add_camera(con, "x", "https://example.org/cam.jpg"))
 
@@ -136,6 +136,17 @@ def test_doubled_image_test_stays_cheap_on_a_tall_narrow_image():
     start = time.perf_counter()
     ghost(Image.new("L", (10, 100_000)))                      # would be 1200 x 12 000 px without the height cap
     assert time.perf_counter() - start < 2
+
+
+def test_a_photo_is_counted_once_when_it_changes(tmp_path, monkeypatch):
+    from app import service
+
+    photos = [png(), png(), png(320, 81), png(320, 81)]       # published every 30 min, asked every 5 min
+    monkeypatch.setattr(service, "_get", lambda url, allow_local: (photos.pop(0), None))
+    con = db.connect(tmp_path / "s.sqlite")
+    cam = db.camera(con, db.add_camera(con, "x", "https://example.org/cam.jpg"))
+    got = [measure(con, FakeDetector(2), cam, tmp_path)["status"] for _ in range(4)]
+    assert got == ["ok", "same_image", "ok", "same_image"] and len(db.measures(con, cam["id"])) == 2
 
 
 def test_threads_share_the_database_without_losing_a_measure(tmp_path):

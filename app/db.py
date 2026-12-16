@@ -30,7 +30,8 @@ CREATE TABLE IF NOT EXISTS measures (
     zones TEXT,                          -- JSON {zone: people}
     image TEXT,                          -- annotated image file name, NULL once erased (kept 24 h, ADR 0046)
     error TEXT,
-    attempts INTEGER NOT NULL DEFAULT 1
+    attempts INTEGER NOT NULL DEFAULT 1,
+    image_sha TEXT                       -- SHA-256 of the received file: a photo is counted once, when it changes
 );
 CREATE INDEX IF NOT EXISTS measures_cam_time ON measures (camera_id, fetched_utc);
 CREATE TABLE IF NOT EXISTS live_minutes (   -- live mode (ADR 0049): counts per minute, never a person
@@ -54,6 +55,9 @@ def _open(path: Path | str) -> sqlite3.Connection:
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(SCHEMA)
+    if "image_sha" not in {r[1] for r in con.execute("PRAGMA table_info(measures)")}:   # base made before 0053
+        con.execute("ALTER TABLE measures ADD COLUMN image_sha TEXT")
+        con.commit()
     return con
 
 
@@ -110,15 +114,15 @@ def set_active(con: sqlite3.Connection, cam_id: int, active: bool) -> None:
 def add_measure(con: sqlite3.Connection, cam_id: int, status: str, total: int | None = None,
                 counts: dict | None = None, zones: dict | None = None, image: str | None = None,
                 captured_utc: str | None = None, error: str | None = None, attempts: int = 1,
-                fetched_utc: str | None = None) -> int:
+                fetched_utc: str | None = None, image_sha: str | None = None) -> int:
     if status == "no_data" and total is not None:
         raise ValueError("a missing image has no count")
     cur = con.execute(
-        "INSERT INTO measures (camera_id, fetched_utc, captured_utc, status, total, counts, zones, image, error, attempts)"
-        " VALUES (?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO measures (camera_id, fetched_utc, captured_utc, status, total, counts, zones, image, error, attempts,"
+        " image_sha) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
         (cam_id, fetched_utc or utc_now(), captured_utc, status, total,
          json.dumps(counts) if counts is not None else None, json.dumps(zones) if zones is not None else None,
-         image, error, attempts))
+         image, error, attempts, image_sha))
     con.commit()
     return cur.lastrowid
 

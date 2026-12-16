@@ -80,10 +80,10 @@ Avec YOLO26n (fiches 0042 et 0043) : 8,1 %, 1,13, +0,8 %, 9,4 %, 0,22.
   - `docker compose --profile demo up`.
 
 ### 3.5 L'ingénierie
-- **Tests :** 87 tests automatiques. La CI GitHub lance les tests et construit l'image Docker, et elle est verte.
+- **Tests :** 89 tests automatiques. La CI GitHub lance les tests et construit l'image Docker, et elle est verte.
 - **Docker :** `Dockerfile` et `docker-compose.yml`, sur processeur seul. L'image pèse 2,6 Go.
 - **Git :** 12 PR fusionnées dans `dev` ; les PR #13 à #18 attendent d'être fusionnées dans l'ordre.
-- **Traçabilité :** 52 fiches de décision (`docs/decisions/`), un journal et un carnet par palier.
+- **Traçabilité :** 53 fiches de décision (`docs/decisions/`), un journal et un carnet par palier.
 - **Reproductibilité :** le notebook `notebooks/01_baseline.ipynb` se régénère et se rejoue. Les détections relancées sur 12 images tirées au sort sont identiques au cache (12/12).
 
 ## 4. Ce qu'on a oublié ou pas encore fait (vérifié dans le dépôt)
@@ -91,7 +91,6 @@ Avec YOLO26n (fiches 0042 et 0043) : 8,1 %, 1,13, +0,8 %, 9,4 %, 0,22.
 |---|---|
 | **Auteurs de la veille non indiqués** | Chacun doit rédiger et défendre au moins 2 questions. La veille v2 (16/12) contient nos chiffres et les décisions récentes, mais la colonne « Auteur » dit toujours « à fixer » |
 | **Validation en direct commencée le 16/12, pas finie** | La précision à 600 px est mesurée (Arcabulle −71 %, d'où la fiche 0051). Reste le jeu « terrain » : plusieurs jours de direct comptés à la main |
-| **Même image recomptée** | L'image de Mont-Blanc est figée (24 mesures identiques) et Grizzly renvoie jusqu'à 8 fois la même : le service la recompte, et ces points pèsent trop dans la normale. Une image mal assemblée donne déjà « pas de donnée » (fiche 0052) |
 
 ## 5. Ce qui reste à faire, par priorité
 

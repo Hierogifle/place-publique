@@ -64,6 +64,7 @@ Chaque choix structurant du projet est consigné ici **au moment où il est pris
 | [0050](0050-support-de-soutenance.md) | 2026-12-16 | Support de soutenance : 15 diapositives calées sur les 10 minutes de l'énoncé, aux couleurs de FlowView, chiffres mesurés seulement, sans image de webcam, notes d'orateur | Proposée par l'agent, à valider |
 | [0051](0051-source-pleine-resolution-du-lecteur.md) | 2026-12-16 | En direct, Arcabulle se mesure sur l'image pleine résolution du lecteur officiel (−71 % de biais à 600 px) ; Grizzly et Mont-Blanc restent à 600 px, mesurés suffisants | Appliquée par l'agent, à valider |
 | [0052](0052-image-mal-assemblee-pas-de-donnee.md) | 2026-12-16 | Une image mal assemblée (scène en double) donne « pas de donnée » : 0 image propre rejetée sur 299, les 2 réelles détectées, seuil 0,12 | Appliquée (accord de Romuald), seuil à valider |
+| [0053](0053-une-photo-comptee-une-fois.md) | 2026-12-16 | Une photo n'est comptée qu'une fois, quand la webcam en publie une nouvelle (empreinte SHA-256 du fichier) | Acceptée |
 | [0028](0028-chacun-sa-branche-puis-branches-de-feature.md) | 2026-11-18 | Chacun sa branche (`Romuald`, `Olivier`) pendant le développement, branches de feature ensuite ; corrige 0017 | Acceptée |
 
 ## Modèle

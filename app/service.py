@@ -5,6 +5,7 @@ A camera that does not answer is retried a few times; if it still fails, a `no_d
 """
 from __future__ import annotations
 
+import hashlib
 import http.client
 import io
 import ipaddress
@@ -127,15 +128,16 @@ def resolve(url: str, allow_local: bool = ALLOW_LOCAL) -> tuple[str, str | None]
 
 
 def fetch(url: str, retries: int = RETRIES, wait_s: float = RETRY_WAIT_S,
-          allow_local: bool = ALLOW_LOCAL) -> tuple[Image.Image, str | None, int]:
-    """Download and decode an image; returns (image, capture time if the source sends one, attempts)."""
+          allow_local: bool = ALLOW_LOCAL) -> tuple[Image.Image, str | None, int, str]:
+    """Download and decode an image; returns (image, capture time if the source sends one, attempts, SHA-256 of
+    the file)."""
     last = None
     for attempt in range(1, retries + 1):
         try:
             data, captured = _get(url, allow_local)     # checked again at every fetch
             img = Image.open(io.BytesIO(data))
             img.load()
-            return img.convert("RGB"), captured, attempt
+            return img.convert("RGB"), captured, attempt, hashlib.sha256(data).hexdigest()
         except Exception as e:  # noqa: BLE001 - network error, HTTP error, broken image: all mean "no image"
             last = e
             if attempt < retries:
@@ -157,8 +159,10 @@ def measure(con, detector, cam: dict, media_dir: Path, retries: int = RETRIES, w
         last = db.last_measure(con, cam["id"])
         if stamp and last and last["status"] == "ok" and last["captured_utc"] == stamp:
             return {"id": last["id"], "status": "same_image", "captured": stamp}   # nothing new to count
-        img, captured, attempts = fetch(url, retries, wait_s, allow_local)
+        img, captured, attempts, sha = fetch(url, retries, wait_s, allow_local)
         captured = stamp or captured
+        if last and last["image_sha"] == sha:      # the webcam has not published a new photo yet (ADR 0053)
+            return {"id": last["id"], "status": "same_image", "captured": last["captured_utc"]}
     except RuntimeError as e:
         mid = db.add_measure(con, cam["id"], "no_data", error=str(e)[:300], attempts=retries, fetched_utc=fetched)
         return {"id": mid, "status": "no_data", "error": str(e)}
@@ -169,7 +173,7 @@ def measure(con, detector, cam: dict, media_dir: Path, retries: int = RETRIES, w
         img.convert("RGB").save(media_dir / name, quality=85)
         error = f"{REJECTED} : la scène y apparaît deux fois, la copie {shift * 100:.0f} % plus bas (score {score:.2f})".replace(".", ",")
         mid = db.add_measure(con, cam["id"], "no_data", error=error, image=name, captured_utc=captured,
-                             attempts=attempts, fetched_utc=fetched)
+                             attempts=attempts, fetched_utc=fetched, image_sha=sha)
         purge_images(con, media_dir)
         return {"id": mid, "status": "no_data", "error": error, "image": name}
     when = datetime.fromisoformat(captured or fetched)
@@ -177,7 +181,7 @@ def measure(con, detector, cam: dict, media_dir: Path, retries: int = RETRIES, w
     res = count(img, detector, cam["classes"], cam["zones_key"], threshold(cam["zones_key"], when))
     annotate(img, res.boxes).save(media_dir / name, quality=85)
     mid = db.add_measure(con, cam["id"], "ok", total=res.total, counts=res.counts, zones=res.zones, image=name,
-                         captured_utc=captured, attempts=attempts, fetched_utc=fetched)
+                         captured_utc=captured, attempts=attempts, fetched_utc=fetched, image_sha=sha)
     purge_images(con, media_dir)
     return {"id": mid, "status": "ok", "total": res.total, "counts": res.counts, "zones": res.zones, "image": name}
 
