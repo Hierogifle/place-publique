@@ -99,3 +99,4 @@ Points d'étape, du plus récent au plus ancien. Les **choix** et leur justifica
 - Romuald : « Oui, commite et PR ». Commit 8fa0e4f sur feat/palier-3-conformite, PR #16 vers feat/palier-1-comparaison (fiche 0046), à recibler vers dev après #13 à #15.
 - Romuald : « fais architecture.md ». `architecture.md` écrit : ce qui tourne (mesuré), production en edge avec un centre commun, passage à l'échelle par étapes, signaux de dérive de l'énoncé et circuit de ré-entraînement (fiche 0047, proposée par l'agent, à valider). Les trois schémas Mermaid vérifiés dans le navigateur.
 - Romuald : « Oui, je valide » la production en edge, un boîtier par station (fiche 0047 acceptée sur ce point ; passage à l'échelle, dérive et ré-entraînement restent proposés par l'agent).
+- Romuald : « Oui, commite et PR ». Commit 7a5a9c5 sur feat/palier-3-architecture, PR #17 vers feat/palier-3-conformite (fiche 0047), à recibler vers dev après #13 à #16.
