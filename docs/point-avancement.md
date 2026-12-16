@@ -3,7 +3,7 @@
 *État au 2026-12-15. Ce document sert à se recadrer et à faire le point avec le formateur. ✅ = vérifié ; 🔎 = supposé ou pas encore mesuré.*
 
 ## 1. En une phrase
-FlowView compte les personnes sur trois webcams panoramiques des Arcs (Arcabulle, Grizzly, Mont-Blanc), zone par zone, toutes les 5 minutes. Il stocke les comptes, affiche une courbe et une alerte, et floute chaque personne avant d'afficher l'image.
+FlowView compte les personnes sur trois webcams panoramiques des Arcs (Arcabulle, Grizzly, Mont-Blanc), zone par zone, toutes les 5 minutes. Il stocke les comptes, les compare aux jours du même type, affiche une courbe et une alerte, et garde l'image analysée 24 h, sans flou (fiche 0046).
 
 ## 2. Où on en est, palier par palier
 
@@ -11,7 +11,7 @@ FlowView compte les personnes sur trois webcams panoramiques des Arcs (Arcabulle
 |---|---|---|
 | **1 · Comptage mesuré** | Jeu de référence figé, vérité terrain à la main, baseline, MAE et biais, 10 pires images, seuil écrit avant les résultats, notebook reproductible | ✅ **Fait.** Les 5 seuils sont tenus sur la moitié test, après l'étape 1.8 |
 | **2 · Service de bout en bout** | Ajouter une webcam depuis l'interface, une série d'au moins 48 points, couper la source et voir le trou | ✅ **Critère tenu.** Démo : 54 mesures, 50 réussies, 4 « pas de donnée », 4 alertes |
-| **3 · Fiabiliser et cadrer** | Tests, Docker, CI verte, `conformite.md`, `architecture.md`, veille Q5 à Q8 | 🟡 **Presque.** Tests, Docker, CI, `conformite.md` et `architecture.md` sont faits ; reste la veille finale (auteurs, Q7 à reprendre après la fiche 0046) |
+| **3 · Fiabiliser et cadrer** | Tests, Docker, CI verte, `conformite.md`, `architecture.md`, veille Q5 à Q8 | 🟡 **Presque.** Tests, Docker, CI, `conformite.md` et `architecture.md` sont faits ; reste à signer la veille (auteurs de chaque question) |
 | Extensions | Mode direct avec suivi, maquette 3D, etc. | 🟡 **Mode direct construit** (fiche 0049) : suivi des personnes sur une vidéo, passages comptés, page « En direct ». Vérifié sur un panoramique d'image réelle, pas encore sur une vraie vidéo de station. Maquette 3D pas commencée |
 
 ## 3. Ce qu'on a fait
@@ -94,7 +94,7 @@ Avec YOLO26n (fiches 0042 et 0043) : 8,1 %, 1,13, +0,8 %, 9,4 %, 0,22.
 ## 5. Ce qui reste à faire, par priorité
 
 ### Priorité 1 · Ce que la note et la soutenance exigent
-1. ✅ **Fait :** PR de l'étape 1.8 (#13), puis #14 et #15. Il reste à les fusionner dans l'ordre vers `dev`.
+1. ✅ **Fait :** PR #13 à #18, empilées. Il reste à les fusionner dans l'ordre vers `dev`, en reciblant chacune vers `dev` après la précédente ; la CI ne tourne qu'à ce moment-là.
 2. ✅ **Fait le 2026-12-15 (fiche 0043) :** notebook `02_statistiques`, avec des graphiques et des tests. Il reste des images presque vides à ajouter pour assurer S2. Le plan d'origine :
    - **Comptage, image par image et zone par zone :**
      - nuage « compté contre vrai » avec la droite y = x ;
@@ -119,7 +119,7 @@ Avec YOLO26n (fiches 0042 et 0043) : 8,1 %, 1,13, +0,8 %, 9,4 %, 0,22.
 4. ✅ **`conformite.md` (fiche 0046) et `architecture.md` (fiche 0047, production en edge validée par Romuald) faits.**
 5. **Veille :** chacun signe au moins 2 questions. ✅ v2 faite par l'agent le 16/12 : Q2 a nos chiffres (dont RT-DETR-l, meilleur AP mais comptage deux fois pire), Q4 le schéma de ce qui tourne, Q5 ce qui est fait, Q7 le point ouvert tranché par la fiche 0046.
 6. ✅ **Règle de conservation des images (fiche 0046) :** images analysées gardées 24 h, sans flou, puis effacées ; décomptes gardés.
-7. **Soutenance :** README final, slides et démo répétée. Chacun doit pouvoir expliquer chaque module.
+7. **Soutenance :** ✅ README final fait le 16/12 (résultats mesurés, lancement depuis un clone vierge, réglages, limites). Restent les slides et la démo répétée. Chacun doit pouvoir expliquer chaque module.
 
 ### Priorité 2 · Ce qui rend le produit vraiment utile
 1. 🟡 **Une normale lissée et réaliste.** ✅ Fait le 16/12 (fiche 0048) :
