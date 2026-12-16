@@ -36,7 +36,8 @@ scripts/          démo en une commande, rejeu d'une webcam, génération du not
 tests/            tests unitaires (pytest)
 ```
 Dockerfile, docker-compose.yml : le service en conteneur (profil `demo` : avec la webcam simulée).
-`conformite.md` : RGPD, analyse d'impact simplifiée, AI Act, licences, droits sur les images (images analysées gardées 24 h, sans flou : fiche 0046). Prévu : `architecture.md`.
+`conformite.md` : RGPD, analyse d'impact simplifiée, AI Act, licences, droits sur les images (images analysées gardées 24 h, sans flou : fiche 0046). 
+`architecture.md` : ce qui tourne, la production proposée (un boîtier par station, un centre commun), le passage à l'échelle, le suivi de la dérive et le ré-entraînement (fiche 0047).
 
 ## Documents clés
 | Document | Pour quoi |
