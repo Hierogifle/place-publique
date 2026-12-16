@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS live_minutes (   -- live mode (ADR 0049): counts per 
     backward INTEGER NOT NULL,
     people_max INTEGER NOT NULL,         -- people in view, most and mean over the minute
     people_mean REAL NOT NULL,
+    still_share REAL,                    -- share of the minute the camera stood still, when it tours (ADR 0054)
     PRIMARY KEY (source, minute_utc)
 );
 """
@@ -57,6 +58,9 @@ def _open(path: Path | str) -> sqlite3.Connection:
     con.executescript(SCHEMA)
     if "image_sha" not in {r[1] for r in con.execute("PRAGMA table_info(measures)")}:   # base made before 0053
         con.execute("ALTER TABLE measures ADD COLUMN image_sha TEXT")
+        con.commit()
+    if "still_share" not in {r[1] for r in con.execute("PRAGMA table_info(live_minutes)")}:   # base before 0054
+        con.execute("ALTER TABLE live_minutes ADD COLUMN still_share REAL")
         con.commit()
     return con
 
@@ -163,14 +167,15 @@ def forget_image(con: sqlite3.Connection, measure_id: int) -> None:
 
 
 def add_live_minute(con: sqlite3.Connection, source: str, minute_utc: str, forward: int, backward: int,
-                    people_max: int, people_mean: float) -> None:
-    con.execute("INSERT OR REPLACE INTO live_minutes VALUES (?,?,?,?,?,?)",
-                (source, minute_utc, forward, backward, people_max, round(people_mean, 1)))
+                    people_max: int, people_mean: float, still_share: float | None = None) -> None:
+    con.execute("INSERT OR REPLACE INTO live_minutes VALUES (?,?,?,?,?,?,?)",
+                (source, minute_utc, forward, backward, people_max, round(people_mean, 1),
+                 None if still_share is None else round(still_share, 2)))
     con.commit()
 
 
 def live_minutes(con: sqlite3.Connection, source: str, limit: int = 60) -> list[dict]:
     # not the source: a stream address may hold a user name and password
-    rows = con.execute("SELECT minute_utc, forward, backward, people_max, people_mean FROM live_minutes "
+    rows = con.execute("SELECT minute_utc, forward, backward, people_max, people_mean, still_share FROM live_minutes "
                        "WHERE source = ? ORDER BY minute_utc DESC LIMIT ?", (source, limit)).fetchall()
     return [dict(r) for r in reversed(rows)]

@@ -57,7 +57,8 @@ python -m app                # http://127.0.0.1:5000 ; les poids sont téléchar
 | `FLOWVIEW_DATA` | Dossier de la base SQLite et des images de la journée | `data/app` |
 | `FLOWVIEW_PASSWORD` | Mot de passe demandé sur chaque page, à fixer soi-même avant d'exposer le service | aucun |
 | `FLOWVIEW_ALLOW_LOCAL` | `1` pour autoriser une caméra à une adresse locale (démo seulement) | `0` |
-| `FLOWVIEW_VIDEO` | Mode direct : fichier vidéo rejoué en boucle, ou flux autorisé par la station | aucun |
+| `FLOWVIEW_LIVECAMS` | Mode direct : livecams de la station à suivre (`vagere`, `arc-2000`, `varet`), lues sur YouTube (fiche 0054) ; vide pour aucune | `vagere,arc-2000` |
+| `FLOWVIEW_VIDEO` | Mode direct : une source de plus, fichier vidéo rejoué en boucle ou flux RTSP / HLS | aucun |
 | `FLOWVIEW_LINE` | Mode direct : ligne de comptage, en fractions de l'image `x0,y0,x1,y1` | `0.05,0.6,0.95,0.6` |
 
 **Tests :**

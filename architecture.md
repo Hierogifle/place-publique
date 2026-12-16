@@ -14,10 +14,11 @@ flowchart LR
     K --> M["Images annotées<br/>2 400 px, gardées 24 h"]
     F["Flask + waitress<br/>tableau de bord, API"] --> DB
     F --> M
-    L["Mode direct (facultatif)<br/>suivi + ligne de comptage,<br/>son propre modèle"] -->|"totaux par minute"| DB
+    L["Mode direct<br/>suivi + ligne de comptage,<br/>pause quand la caméra tourne,<br/>son propre modèle"] -->|"totaux par minute"| DB
     L -->|"image analysée, en mémoire"| F
   end
-  V["Vidéo ou flux autorisé<br/>FLOWVIEW_VIDEO"] --> L
+  Y["Livecams Vagère et Arc 2000<br/>YouTube, lues par yt-dlp<br/>FLOWVIEW_LIVECAMS"] --> L
+  V["Vidéo ou flux RTSP<br/>FLOWVIEW_VIDEO"] --> L
   U["Exploitant<br/>navigateur"] -->|"127.0.0.1:5000<br/>mot de passe si exposé"| F
 ```
 

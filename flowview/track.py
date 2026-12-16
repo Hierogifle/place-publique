@@ -205,10 +205,50 @@ class LineCounter:
         self.done &= alive
 
 
-def draw(frame: np.ndarray, tracks: list[Track], counter: LineCounter, people: int, label: bool = True) -> np.ndarray:
+class CameraMotion:
+    """Tells whether the camera itself moves, from the shift between consecutive frames (phase correlation).
+
+    The station's livecams tour their views: measured on 16/12/2026 over 2 min each, Vagère is still 30 % of the time
+    and Arc 2000 38 %, in phases of 6 to 12 s. While the camera turns, everything slides across the counting line, so
+    no passage may be counted (ADR 0054). Still means a median shift, over the last 3 frames, under `max_shift` of the
+    width (0.4 px on a 160 px copy: the still phases measured 0.0 to 0.3, the moves 1 px and more); counting resumes
+    after `settle` still frames."""
+
+    WIDTH = 160
+
+    def __init__(self, max_shift: float = 0.0025, settle: int = 5):
+        self.max_shift, self.settle = max_shift, settle
+        self.prev: np.ndarray | None = None
+        self.shifts: list[float] = []
+        self.still_for = 0
+
+    def update(self, frame: np.ndarray) -> bool:
+        """True while the camera moves or has just stopped."""
+        import cv2
+        h = max(1, round(frame.shape[0] * self.WIDTH / frame.shape[1]))
+        g = cv2.resize(frame, (self.WIDTH, h), interpolation=cv2.INTER_AREA)
+        g = (cv2.cvtColor(g, cv2.COLOR_BGR2GRAY) if g.ndim == 3 else g)[h // 15:].astype(np.float32)  # not the clock
+        prev, self.prev = self.prev, g
+        if prev is None or prev.shape != g.shape:
+            self.still_for = 0
+            return True
+        if g.std() < 1 or prev.std() < 1:                 # a blank picture has nothing to measure a shift on
+            shift = 0.0
+        else:
+            (dx, dy), _ = cv2.phaseCorrelate(prev, g)
+            shift = float(np.hypot(dx, dy))
+        self.shifts = (self.shifts + [shift])[-3:]
+        still = float(np.median(self.shifts)) < self.max_shift * self.WIDTH
+        self.still_for = self.still_for + 1 if still else 0
+        return self.still_for < self.settle
+
+
+def draw(frame: np.ndarray, tracks: list[Track], counter: LineCounter, people: int, label: bool = True,
+         paused: bool = False) -> np.ndarray:
     import cv2
     out = frame.copy()
-    cv2.line(out, tuple(map(int, counter.a)), tuple(map(int, counter.b)), (80, 200, 255), 2)
+    color = (150, 150, 150) if paused else (80, 200, 255)                    # grey: passages paused
+    cv2.line(out, tuple(map(int, counter.a)), tuple(map(int, counter.b)), color, 1 if paused else 2)
     for t in tracks:
         x0, y0, x1, y1 = map(int, t.box)
         cv2.rectangle(out, (x0, y0), (x1, y1), (230, 230, 230), 1)

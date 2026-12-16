@@ -26,7 +26,7 @@ from PIL import Image
 
 from app import db
 from app.inference import CLASSES, Detector, annotate, count
-from app.live import Live
+from app.live import Live, from_env
 from app.service import ALLOW_LOCAL, LOCAL_TZ, Scheduler, UnsafeURL, check_url, measure, purge_images, series
 from flowview.zones import load_zones
 
@@ -192,21 +192,36 @@ def create_app(config: dict | None = None) -> Flask:
         return jsonify(counts=res.counts, zones=res.zones, total=res.total,
                        image=url_for("media_file", name=name, _external=True))
 
-    # live mode (ADR 0049): its own detector, so that a video never holds up the measures of the cameras
-    live = app.config.get("LIVE") or Live(con, app.config["DETECTOR"] or (Detector() if os.environ.get("FLOWVIEW_VIDEO")
-                                                                         else detector))
+    # live mode (ADR 0049, 0054): its own detector, so that a video never holds up the measures of the cameras.
+    # The whole frame at its own size: a livecam shows people large enough, and it keeps up with the video.
+    lives = app.config.get("LIVES") or ([app.config["LIVE"]] if app.config.get("LIVE") else None)
+    if lives is None:
+        live_detector = app.config["DETECTOR"] or Detector(tile=0, imgsz=1920)
+        lives = [Live.of(con, live_detector, cam) for cam in from_env(scheduled=bool(sched))] or [Live(con, None, "")]
+    by_key = {lv.key: lv for lv in lives}
+
+    def pick(key: str | None) -> Live:
+        if key is None:
+            return lives[0]
+        return by_key.get(key) or abort(404)
 
     if sched:
-        live.start()                                 # counts from the start, not from the first visit
+        for lv in lives:
+            lv.start()                               # counts from the start, not from the first visit
 
-    @app.get("/live")
-    def live_page():
+    @app.get("/live", defaults={"key": None})
+    @app.get("/live/<key>")
+    def live_page(key):
+        live = pick(key)
         live.start()
-        return render_template("live.html", live=live, now=datetime.now(LOCAL_TZ), state=live.snapshot(),
-                               minutes=db.live_minutes(con, live.source) if live.configured else [])
+        return render_template("live.html", live=live, lives=[lv for lv in lives if lv.configured],
+                               now=datetime.now(LOCAL_TZ), state=live.snapshot(),
+                               minutes=db.live_minutes(con, live.store) if live.configured else [])
 
-    @app.get("/live/stream")
-    def live_stream():
+    @app.get("/live/stream", defaults={"key": None})
+    @app.get("/live/<key>/stream")
+    def live_stream(key):
+        live = pick(key)
         if not live.configured:
             abort(404)
         live.start()
@@ -214,10 +229,12 @@ def create_app(config: dict | None = None) -> Flask:
             return Response("Trop de spectateurs en même temps ; les chiffres restent à jour sur la page.", 503)
         return Response(live.frames(), mimetype="multipart/x-mixed-replace; boundary=frame")
 
-    @app.get("/api/live")
-    def api_live():
-        return jsonify(configured=live.configured, **live.snapshot(),
-                       minutes=db.live_minutes(con, live.source, 30) if live.configured else [])
+    @app.get("/api/live", defaults={"key": None})
+    @app.get("/api/live/<key>")
+    def api_live(key):
+        live = pick(key)
+        return jsonify(configured=live.configured, key=live.key, name=live.name, **live.snapshot(),
+                       minutes=db.live_minutes(con, live.store, 30) if live.configured else [])
 
-    app.extensions["flowview"] = {"con": con, "scheduler": sched, "detector": detector, "live": live}
+    app.extensions["flowview"] = {"con": con, "scheduler": sched, "detector": detector, "lives": lives}
     return app
