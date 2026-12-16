@@ -80,6 +80,56 @@ def test_measure_counts_and_keeps_the_image(tmp_path):
     assert db.last_measure(con, cid)["captured_utc"] == "2026-01-10T09:05:00+00:00"
 
 
+def test_viewer_source_gives_the_full_resolution_image_once(tmp_path, monkeypatch):
+    from app import service
+
+    asked = []
+
+    def fake_get(url, allow_local):
+        asked.append(url)
+        if url.endswith("last-update?config=107"):
+            return b'{"lastUpdate":"2026-12-16T13:22:00.000Z","origin":"bucket"}', None
+        return png(), None
+
+    monkeypatch.setattr(service, "_get", fake_get)
+    viewer = "https://app.webcam-hd.com/api/webcam/les_arcs_tsd-mont-blanc/les-arcs_tsd-mont-blanc/last-update?config=107"
+    url, stamp = service.resolve(viewer)
+    assert url == ("https://skol-webcams-archives.s3.fr-par.scw.cloud/archives/les-arcs_tsd-mont-blanc/mega/"
+                   "2026/12/16/les_arcs_tsd-mont-blanc-20261216T132200Z.jpg")
+    assert stamp == "2026-12-16T13:22:00+00:00"
+    assert service.resolve("https://example.org/cam.jpg") == ("https://example.org/cam.jpg", None)
+
+    con = db.connect(tmp_path / "v.sqlite")
+    cid = db.add_camera(con, "x", viewer)
+    first = measure(con, FakeDetector(2), db.camera(con, cid), tmp_path)
+    assert first["status"] == "ok" and db.last_measure(con, cid)["captured_utc"] == stamp
+    asked.clear()
+    again = measure(con, FakeDetector(2), db.camera(con, cid), tmp_path)
+    assert again["status"] == "same_image" and asked == [viewer]     # same image: not downloaded, not stored
+    assert len(db.measures(con, cid)) == 1
+
+
+def test_threads_share_the_database_without_losing_a_measure(tmp_path):
+    con = db.connect(tmp_path / "t.sqlite")
+    cid = db.add_camera(con, "x", "https://example.org/cam.jpg")
+    errors = []
+
+    def work():
+        try:
+            for _ in range(40):
+                assert db.camera(con, cid)["classes"] == ["personne"]
+                db.add_measure(con, cid, "ok", total=1, counts={"personne": 1}, zones={})
+        except Exception as e:  # noqa: BLE001 - any failure in a thread is the bug
+            errors.append(e)
+
+    threads = [threading.Thread(target=work) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == [] and len(db.measures(con, cid, limit=1000)) == 320
+
+
 def test_only_chosen_classes_are_counted():
     res = count(Image.new("RGB", (300, 60)), FakeDetector(2), ["personne"])
     assert res.counts == {"personne": 2}

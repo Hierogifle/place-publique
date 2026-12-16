@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -48,12 +49,38 @@ def utc_now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
-def connect(path: Path | str) -> sqlite3.Connection:
-    con = sqlite3.connect(path, check_same_thread=False, timeout=10)
+def _open(path: Path | str) -> sqlite3.Connection:
+    con = sqlite3.connect(path, timeout=10)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(SCHEMA)
     return con
+
+
+class PerThread:
+    """One SQLite connection per thread, all to the same file.
+
+    The web server and the scheduler run in several threads. A single shared connection used by two
+    threads at once fails ("bad parameter or other API misuse") and a measure is lost without a trace.
+    WAL mode lets the connections read side by side; writes wait their turn (timeout 10 s)."""
+
+    def __init__(self, path: Path | str):
+        self.path = path
+        self._local = threading.local()
+        _open(path).close()                      # create the schema now, in the calling thread
+
+    def _con(self) -> sqlite3.Connection:
+        con = getattr(self._local, "con", None)
+        if con is None:
+            con = self._local.con = _open(self.path)
+        return con
+
+    def __getattr__(self, name: str):
+        return getattr(self._con(), name)
+
+
+def connect(path: Path | str) -> PerThread:
+    return PerThread(path)
 
 
 def add_camera(con: sqlite3.Connection, name: str, url: str, location: str = "", zones_key: str | None = None,

@@ -61,6 +61,8 @@ Chaque choix structurant du projet est consigné ici **au moment où il est pris
 | [0047](0047-architecture-de-production.md) | 2026-12-16 | `architecture.md` : un boîtier par station, un centre commun ; la dérive déclenche un recomptage, seule une erreur mesurée déclenche un ré-entraînement | Acceptée (edge validé par Romuald ; le reste proposé par l'agent) |
 | [0048](0048-normale-par-type-de-jour.md) | 2026-12-16 | La normale compare un jour aux jours du même type (semaine, week-end et fériés, vacances scolaires en France, Belgique, Pays-Bas, Angleterre), lissée sur ±30 min, avec une fourchette « 8 jours sur 10 » | Acceptée (besoin de Romuald ; règles proposées par l'agent) |
 | [0049](0049-suivi-des-personnes-sur-video.md) | 2026-12-16 | Mode direct : chaque personne suivie le temps qu'elle est dans le champ, passages comptés sur une ligne, seuls les totaux par minute gardés | Acceptée (besoin de Romuald ; conception proposée par l'agent) |
+| [0050](0050-support-de-soutenance.md) | 2026-12-16 | Support de soutenance : 15 diapositives calées sur les 10 minutes de l'énoncé, aux couleurs de FlowView, chiffres mesurés seulement, sans image de webcam, notes d'orateur | Proposée par l'agent, à valider |
+| [0051](0051-source-pleine-resolution-du-lecteur.md) | 2026-12-16 | En direct, Arcabulle se mesure sur l'image pleine résolution du lecteur officiel (−71 % de biais à 600 px) ; Grizzly et Mont-Blanc restent à 600 px, mesurés suffisants | Appliquée par l'agent, à valider |
 | [0028](0028-chacun-sa-branche-puis-branches-de-feature.md) | 2026-11-18 | Chacun sa branche (`Romuald`, `Olivier`) pendant le développement, branches de feature ensuite ; corrige 0017 | Acceptée |
 
 ## Modèle

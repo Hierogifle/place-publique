@@ -10,6 +10,7 @@ import io
 import ipaddress
 import json
 import os
+import re
 import socket
 import ssl
 import time
@@ -104,6 +105,26 @@ NORMAL_WINDOW_MIN = 30     # measures within 30 min of the same time of day coun
 HISTORY_ROWS = 40_000      # history read to compute the usual level: about 4 months at one measure every 5 min
 
 
+# Full-resolution source (ADR 0051): the official webcam-hd viewer asks this address for the time of its
+# current image, then loads that image in full resolution from its archive bucket. The service does the
+# same two requests, nothing else. The public "live" image of the same camera is only 600 px high.
+VIEWER_LAST_UPDATE = re.compile(r"^https://app\.webcam-hd\.com/api/webcam/([\w.-]+)/([\w.-]+)/last-update(\?[\w=&]*)?$")
+VIEWER_IMAGE = "https://skol-webcams-archives.s3.fr-par.scw.cloud/archives/{folder}/mega/{t:%Y/%m/%d}/{prefix}-{t:%Y%m%dT%H%M%SZ}.jpg"
+
+
+def resolve(url: str, allow_local: bool = ALLOW_LOCAL) -> tuple[str, str | None]:
+    """The image address to fetch for a camera URL, and its capture time when the source gives it.
+
+    A plain image URL is returned as is. A viewer "last-update" URL is read, and the full-resolution
+    image it points to is returned, with its capture time (UTC, ISO)."""
+    m = VIEWER_LAST_UPDATE.match(url)
+    if not m:
+        return url, None
+    data, _ = _get(url, allow_local)
+    t = datetime.fromisoformat(json.loads(data)["lastUpdate"]).astimezone(UTC)
+    return VIEWER_IMAGE.format(folder=m.group(2), prefix=m.group(1), t=t), t.isoformat(timespec="seconds")
+
+
 def fetch(url: str, retries: int = RETRIES, wait_s: float = RETRY_WAIT_S,
           allow_local: bool = ALLOW_LOCAL) -> tuple[Image.Image, str | None, int]:
     """Download and decode an image; returns (image, capture time if the source sends one, attempts)."""
@@ -125,7 +146,15 @@ def measure(con, detector, cam: dict, media_dir: Path, retries: int = RETRIES, w
             allow_local: bool = ALLOW_LOCAL) -> dict:
     fetched = db.utc_now()
     try:
-        img, captured, attempts = fetch(cam["url"], retries, wait_s, allow_local)
+        try:
+            url, stamp = resolve(cam["url"], allow_local)
+        except Exception as e:  # the viewer did not answer: same as a silent camera
+            raise RuntimeError(f"{type(e).__name__}: {e}") from e
+        last = db.last_measure(con, cam["id"])
+        if stamp and last and last["status"] == "ok" and last["captured_utc"] == stamp:
+            return {"id": last["id"], "status": "same_image", "captured": stamp}   # nothing new to count
+        img, captured, attempts = fetch(url, retries, wait_s, allow_local)
+        captured = stamp or captured
     except RuntimeError as e:
         mid = db.add_measure(con, cam["id"], "no_data", error=str(e)[:300], attempts=retries, fetched_utc=fetched)
         return {"id": mid, "status": "no_data", "error": str(e)}

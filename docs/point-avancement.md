@@ -89,7 +89,7 @@ Avec YOLO26n (fiches 0042 et 0043) : 8,1 %, 1,13, +0,8 %, 9,4 %, 0,22.
 | Oubli | Pourquoi c'est important |
 |---|---|
 | **Auteurs de la veille non indiqués** | Chacun doit rédiger et défendre au moins 2 questions. La veille v2 (16/12) contient nos chiffres et les décisions récentes, mais la colonne « Auteur » dit toujours « à fixer » |
-| **Pas de validation sur une webcam en direct** | Prévue au plan (jeu « terrain » séparé), pour montrer que le modèle tient hors du jeu de référence |
+| **Validation en direct commencée le 16/12, pas finie** | La précision à 600 px est mesurée (Arcabulle −71 %, d'où la fiche 0051). Reste le jeu « terrain » : plusieurs jours de direct comptés à la main |
 
 ## 5. Ce qui reste à faire, par priorité
 
@@ -119,7 +119,7 @@ Avec YOLO26n (fiches 0042 et 0043) : 8,1 %, 1,13, +0,8 %, 9,4 %, 0,22.
 4. ✅ **`conformite.md` (fiche 0046) et `architecture.md` (fiche 0047, production en edge validée par Romuald) faits.**
 5. **Veille :** chacun signe au moins 2 questions. ✅ v2 faite par l'agent le 16/12 : Q2 a nos chiffres (dont RT-DETR-l, meilleur AP mais comptage deux fois pire), Q4 le schéma de ce qui tourne, Q5 ce qui est fait, Q7 le point ouvert tranché par la fiche 0046.
 6. ✅ **Règle de conservation des images (fiche 0046) :** images analysées gardées 24 h, sans flou, puis effacées ; décomptes gardés.
-7. **Soutenance :** ✅ README final fait le 16/12 (résultats mesurés, lancement depuis un clone vierge, réglages, limites). Restent les slides et la démo répétée. Chacun doit pouvoir expliquer chaque module.
+7. **Soutenance :** ✅ README final fait le 16/12 (résultats mesurés, lancement depuis un clone vierge, réglages, limites). Support de soutenance refait le 16/12 en version scientifique (fiche 0050 révisée) : 33 diapositives avec notes d'orateur, à relire par Romuald. La démo se fait en direct sur les 3 webcams réelles (fiche 0051) ; reste à la répéter. Chacun doit pouvoir expliquer chaque module.
 
 ### Priorité 2 · Ce qui rend le produit vraiment utile
 1. 🟡 **Une normale lissée et réaliste.** ✅ Fait le 16/12 (fiche 0048) :
