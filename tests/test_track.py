@@ -119,7 +119,7 @@ def test_live_page_counts_a_video_and_keeps_only_minutes(tmp_path):
     assert r["backward"] == 1          # walking right across a line drawn top to bottom
     rows = db.live_minutes(con, video)
     assert rows and sum(m["forward"] + m["backward"] for m in rows) == 1 and set(rows[0]) == {
-        "minute_utc", "forward", "backward", "people_max", "people_mean", "still_share"}  # never the address
+        "minute_utc", "forward", "backward", "people_max", "people_mean", "still_share", "present"}  # never the address
     assert video not in c.get("/api/live").get_data(as_text=True)
 
 
@@ -343,3 +343,91 @@ def test_a_touring_livecam_counts_no_passage_while_it_turns(tmp_path, monkeypatc
     assert s["forward"] + s["backward"] == 0                               # the sign crossed the line, nobody walked
     rows = db.live_minutes(con, "arc-2000")
     assert rows and rows[0]["still_share"] < 0.2
+
+
+def test_a_person_keeps_one_number_while_the_camera_pans():
+    import numpy as np
+
+    from flowview.track import CameraMotion, Tracker
+    rng = np.random.default_rng(2)
+    scene = np.repeat(np.repeat((rng.random((90, 700)) * 255).astype(np.uint8), 4, 0), 4, 1)   # 360 x 2800 px
+    scene = np.repeat(scene[:, :, None], 3, 2)
+    person = (1500, 200, 1530, 280)                  # standing still in the scene, 30 x 80 px
+
+    def run(compensate):
+        motion, tracker, ids = CameraMotion(), Tracker(), set()
+        for k in range(20):
+            x = 60 * min(k, 10)                      # the camera turns 60 px a frame, then stops, as a livecam does
+            frame = np.ascontiguousarray(scene[:, x:x + 1280])
+            motion.update(frame)
+            if compensate:
+                tracker.pan(motion.dx, motion.dy)
+            box = (person[0] - x, person[1], person[2] - x, person[3])
+            if box[0] >= 0:
+                ids |= {t.id for t in tracker.step([(0.9, box)])}
+        return ids, tracker._next - 1               # numbers shown, numbers created
+
+    assert run(compensate=True) == ({1}, 1)         # one person, one number, from start to end
+    _, made = run(compensate=False)
+    assert made >= 10                               # without it, each jump of the view starts a new person
+
+
+def test_a_view_seen_again_replaces_its_count_and_is_never_added():
+    import numpy as np
+
+    from flowview.track import ViewBook
+    rng = np.random.default_rng(5)
+    village, entrance = ((rng.random((54, 96)) * 255).astype(np.uint8) for _ in range(2))
+    big = lambda g: np.repeat(np.repeat(g, 20, 0), 20, 1)          # a 1920 x 1080 frame
+    book = ViewBook()
+
+    a = book.match(big(village)); book.seen(a, [6, 6, 5, 6], t=0)   # 6 people at the village
+    b = book.match(big(entrance)); book.seen(b, [0, 0], t=20)       # nobody at the entrance
+    assert a is not b and book.present(now=30) == 6
+    back = book.match(big(np.roll(village, 2, axis=1)))               # the camera comes back, 2 px off
+    assert back is a and a["stops"] == 2
+    book.seen(a, [5, 5, 5], t=40)                                    # one of the 6 walked off...
+    c = book.match(big(entrance)); book.seen(c, [1, 1], t=60)        # ...to the entrance
+    assert c is b and book.present(now=70) == 6                      # 5 + 1, not 6 + 6 + 5 + 1
+    assert book.present(now=60 + 901) is None                        # nothing seen lately: no figure
+
+
+def test_views_learnt_once_are_found_again_after_a_restart(tmp_path):
+    import numpy as np
+
+    from flowview.track import ViewBook
+    rng = np.random.default_rng(6)
+    frames = [(rng.random((540, 960)) * 255).astype(np.uint8) for _ in range(3)]
+    book = ViewBook()
+    for f in frames:
+        book.match(f)
+    book.views[1]["name"] = "Entrée de la station"
+    book.save(tmp_path / "v.npz")
+    again = ViewBook()
+    again.load(tmp_path / "v.npz")
+    assert again.match(frames[1])["name"] == "Entrée de la station" and len(again.views) == 3
+
+
+def test_a_view_under_another_light_is_one_view_once_a_person_joins_them(tmp_path):
+    import numpy as np
+
+    from flowview.track import ViewBook
+    rng = np.random.default_rng(7)
+    lit, other = ((rng.random((540, 960)) * 255).astype(np.uint8) for _ in range(2))
+    dark = lit.copy()
+    dark[:, 480:] = 0                                    # the lights of one half go off at midnight
+    book = ViewBook(min_corr=0.5)
+    square = book.match(lit)
+    square["name"] = "Place"
+    book.match(other)
+    after = book.match(dark)
+    assert after is not square                           # unknown look: a new view, honestly
+    book.seen(square, [3], t=0)
+    book.seen(after, [2], t=10)
+    assert book.present(now=20) == 5                     # counted twice until a person joins them...
+    book.merge(after["id"], square["id"])
+    assert book.present(now=20) == 2 and len(book.views) == 2      # ...then once, with the latest count
+    book.save(tmp_path / "b.npz")
+    again = ViewBook(min_corr=0.5)
+    again.load(tmp_path / "b.npz")
+    assert again.match(dark)["name"] == "Place" and again.match(lit)["name"] == "Place"

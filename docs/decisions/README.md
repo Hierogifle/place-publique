@@ -66,6 +66,8 @@ Chaque choix structurant du projet est consigné ici **au moment où il est pris
 | [0052](0052-image-mal-assemblee-pas-de-donnee.md) | 2026-12-16 | Une image mal assemblée (scène en double) donne « pas de donnée » : 0 image propre rejetée sur 299, les 2 réelles détectées, seuil 0,12 | Appliquée (accord de Romuald), seuil à valider |
 | [0053](0053-une-photo-comptee-une-fois.md) | 2026-12-16 | Une photo n'est comptée qu'une fois, quand la webcam en publie une nouvelle (empreinte SHA-256 du fichier) | Acceptée |
 | [0054](0054-livecams-youtube-en-direct.md) | 2026-12-16 | Livecams Vagère et Arc 2000 branchées en direct, lues sur YouTube avec yt-dlp ; passages comptés seulement quand la caméra est immobile | Acceptée |
+| [0055](0055-accueil-station-3d-sur-donnees-reelles.md) | 2026-12-16 | L'accueil devient la station en 3D sur les vraies mesures : alertes au-dessus et en dessous de la normale, journée prévue, image zoomable avec ses cadres et ses zones | Acceptée |
+| [0056](0056-livecams-qui-tournent-un-chiffre-par-vue.md) | 2026-12-17 | Livecams qui tournent : le suivi suit la caméra ; chaque vue garde le chiffre de son dernier arrêt, jamais additionné ; vues reconnues, nommées et regroupées (village, remontée et pistes) | Acceptée |
 | [0028](0028-chacun-sa-branche-puis-branches-de-feature.md) | 2026-11-18 | Chacun sa branche (`Romuald`, `Olivier`) pendant le développement, branches de feature ensuite ; corrige 0017 | Acceptée |
 
 ## Modèle

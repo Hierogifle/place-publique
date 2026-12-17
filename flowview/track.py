@@ -116,6 +116,18 @@ class Tracker:
         self._next = 1
         self.frame = 0
 
+    def pan(self, dx: float, dy: float) -> None:
+        """The camera turned: the whole scene slid by (dx, dy) pixels since the last frame. Every track slides with it,
+        so that a person keeps their number while the camera pans and their speed stays their own (ADR 0055)."""
+        for t in self.tracks:
+            x0, y0, x1, y1 = t.box
+            t.box = (x0 + dx, y0 + dy, x1 + dx, y1 + dy)
+            t.trail = [(x + dx, y + dy) for x, y in t.trail]
+
+    def clear(self) -> None:
+        """A cut to another view: nobody seen before is in this one."""
+        self.tracks = []
+
     def step(self, detections: list[tuple[float, Box]], gap: int = 1) -> list[Track]:
         """Feed one frame's detections (confidence, box), `gap` video frames after the previous one (more than 1 when
         frames were skipped); returns the confirmed tracks seen in this frame. max_lost counts video frames."""
@@ -215,32 +227,169 @@ class CameraMotion:
     after `settle` still frames."""
 
     WIDTH = 160
+    CUT = 0.15            # phase-correlation response under which the two frames show different views
 
     def __init__(self, max_shift: float = 0.0025, settle: int = 5):
         self.max_shift, self.settle = max_shift, settle
         self.prev: np.ndarray | None = None
         self.shifts: list[float] = []
         self.still_for = 0
+        self.dx = self.dy = 0.0           # how far the scene slid since the last frame, in pixels of the frame
+        self.cut = False                  # the view changed at once (or nothing to compare with)
 
     def update(self, frame: np.ndarray) -> bool:
-        """True while the camera moves or has just stopped."""
+        """True while the camera moves or has just stopped. Also sets dx, dy and cut for the tracker."""
         import cv2
         h = max(1, round(frame.shape[0] * self.WIDTH / frame.shape[1]))
         g = cv2.resize(frame, (self.WIDTH, h), interpolation=cv2.INTER_AREA)
         g = (cv2.cvtColor(g, cv2.COLOR_BGR2GRAY) if g.ndim == 3 else g)[h // 15:].astype(np.float32)  # not the clock
         prev, self.prev = self.prev, g
+        self.dx = self.dy = 0.0
         if prev is None or prev.shape != g.shape:
-            self.still_for = 0
+            self.still_for, self.cut = 0, True
             return True
         if g.std() < 1 or prev.std() < 1:                 # a blank picture has nothing to measure a shift on
-            shift = 0.0
+            shift, self.cut = 0.0, False
         else:
-            (dx, dy), _ = cv2.phaseCorrelate(prev, g)
+            (dx, dy), response = cv2.phaseCorrelate(prev, g)
             shift = float(np.hypot(dx, dy))
+            self.cut = response < self.CUT
+            scale = frame.shape[1] / self.WIDTH
+            if not self.cut:
+                self.dx, self.dy = dx * scale, dy * scale
         self.shifts = (self.shifts + [shift])[-3:]
         still = float(np.median(self.shifts)) < self.max_shift * self.WIDTH
         self.still_for = self.still_for + 1 if still else 0
         return self.still_for < self.settle
+
+
+class ViewBook:
+    """The views a touring camera stops on, and how many people each showed on its last stop (ADR 0056).
+
+    A stop is matched to a known view by its look, or opens a new view. The look is a small grey copy, taken in
+    logarithm so that a light switched on or off changes it little; two copies are alike when both their local
+    contrast (the copy minus its blur) and their edges match, searched with a little play for a preset that comes back
+    a few pixels off. Measured on 40 min of each livecam at night (ADR 0056): plain grey mixes up two snowy slopes
+    (white band, black sky) and takes the village square for a new view when its lights go off at midnight. The count of a view is replaced at each stop, never added:
+    6 people seen, the camera turns and comes back on 6, that is still 6. If one of them walked into another view,
+    that is 5 here and 1 there. People present = the sum over the views seen lately."""
+
+    SIZE = (96, 54)
+    MARGIN = 0.15            # share of the copy left as play on each side when matching
+
+    def __init__(self, min_corr: float = 0.6, fresh_s: float = 900, max_views: int = 24):
+        # min_corr: lowest likeness of the same view; it depends on the camera, see LIVECAMS in app/live.py
+        self.min_corr, self.fresh_s, self.max_views = min_corr, fresh_s, max_views
+        # {id, name, group, looks, count, t, stops}; a view has several looks: lit, dark when the lights go off, day
+        self.views: list[dict] = []
+
+    @classmethod
+    def thumb(cls, frame: np.ndarray) -> np.ndarray:
+        import cv2
+        g = frame if frame.ndim == 2 else cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        g = cv2.resize(g, cls.SIZE, interpolation=cv2.INTER_AREA).astype(np.float32)
+        return g[3:]                          # the top rows hold the clock, which changes every second
+
+    @staticmethod
+    def edges(g: np.ndarray) -> np.ndarray:
+        import cv2
+        return cv2.GaussianBlur(np.hypot(cv2.Sobel(g, cv2.CV_32F, 1, 0), cv2.Sobel(g, cv2.CV_32F, 0, 1)), (0, 0), 0.8)
+
+    @staticmethod
+    def local(g: np.ndarray) -> np.ndarray:
+        import cv2
+        return g - cv2.GaussianBlur(g, (0, 0), 4)
+
+    def _alike(self, a: np.ndarray, b: np.ndarray) -> float:
+        import cv2
+        h, w = b.shape
+        my, mx = round(h * self.MARGIN), round(w * self.MARGIN)
+        core = b[my:h - my, mx:w - mx]
+        if core.std() < 1e-3 or a.std() < 1e-3:
+            return 0.0
+        return float(cv2.matchTemplate(a, core, cv2.TM_CCOEFF_NORMED).max())
+
+    def similarity(self, a: np.ndarray, b: np.ndarray) -> float:
+        """How alike two copies are, up to 1: local contrast likeness times edge likeness, of the logarithm of the
+        grey, with a shift of up to MARGIN."""
+        la, lb = np.log1p(np.clip(a, 0, None)), np.log1p(np.clip(b, 0, None))
+        near = self._alike(self.local(la), self.local(lb))
+        return near * self._alike(self.edges(la), self.edges(lb)) if near > 0 else 0.0
+
+    def likeness(self, view: dict, t: np.ndarray) -> tuple[float, int]:
+        """How alike a copy is to a view: its closest look, and which."""
+        s = [self.similarity(look, t) for look in view["looks"]]
+        k = int(np.argmax(s))
+        return s[k], k
+
+    def match(self, frame: np.ndarray) -> dict:
+        """The view this still frame shows: a known one, or a new one (the oldest is dropped past max_views)."""
+        t = self.thumb(frame)
+        scored = [(self.likeness(v, t), v) for v in self.views]
+        if scored:
+            (s, k), best = max(scored, key=lambda x: x[0][0])
+            if s >= self.min_corr:
+                best["looks"][k] = t          # the light drifts through the day: the closest look follows it
+                best["stops"] += 1
+                return best
+        if len(self.views) >= self.max_views:
+            self.views.remove(min(self.views, key=lambda v: v["t"] or 0))
+        v = {"id": 1 + max((v["id"] for v in self.views), default=0), "name": None, "group": None, "looks": [t],
+             "count": None, "t": None, "stops": 1}
+        self.views.append(v)
+        return v
+
+    def merge(self, other_id: int, into_id: int) -> None:
+        """A person saw that two views are one, under two lights: the second becomes another look of the first."""
+        other = next(v for v in self.views if v["id"] == other_id)
+        into = next(v for v in self.views if v["id"] == into_id)
+        into["looks"] += other["looks"]
+        if other["t"] is not None and (into["t"] is None or other["t"] > into["t"]):
+            into["count"], into["t"] = other["count"], other["t"]
+        into["stops"] += other["stops"]
+        self.views.remove(other)
+
+    def seen(self, view: dict, counts: list[int], t: float) -> None:
+        """The count of this view is now the median seen during the current stop (one frame may miss someone)."""
+        if counts:
+            view["count"], view["t"] = int(np.median(counts) + 0.5), t
+
+    def present(self, now: float) -> int | None:
+        """People across the views seen in the last fresh_s seconds, each view counted once."""
+        seen = [v["count"] for v in self.views if v["t"] is not None and now - v["t"] <= self.fresh_s]
+        return sum(seen) if seen else None
+
+    def groups(self, now: float) -> list[dict]:
+        """People by group of views (for instance the village and the lift), each view once, seen lately."""
+        out: dict[str, dict] = {}
+        for v in self.views:
+            if v["group"] and v["t"] is not None and now - v["t"] <= self.fresh_s:
+                g = out.setdefault(v["group"], {"group": v["group"], "count": 0, "views": 0})
+                g["count"] += v["count"]
+                g["views"] += 1
+        return list(out.values())
+
+    def summary(self, now: float) -> list[dict]:
+        return [{"id": v["id"], "name": v["name"], "group": v["group"], "count": v["count"], "stops": v["stops"],
+                 "age_s": None if v["t"] is None else round(now - v["t"])} for v in self.views]
+
+    def save(self, path) -> None:
+        looks = [(v["id"], look) for v in self.views for look in v["looks"]]
+        np.savez_compressed(path, ids=np.array([v["id"] for v in self.views]),
+                            names=np.array([v["name"] or "" for v in self.views]),
+                            groups=np.array([v["group"] or "" for v in self.views]),
+                            look_of=np.array([i for i, _ in looks]),
+                            looks=np.array([look for _, look in looks]).reshape(-1, self.SIZE[1] - 3, self.SIZE[0]))
+
+    def load(self, path) -> None:
+        """Views learnt before (for instance from a long recording), with the names a person gave them."""
+        d = np.load(path)
+        groups = d["groups"] if "groups" in d else [""] * len(d["ids"])
+        look_of, looks = (d["look_of"], d["looks"]) if "looks" in d else (d["ids"], d["thumbs"])
+        self.views = [{"id": int(i), "name": str(n) or None, "group": str(g) or None,
+                       "looks": [lk.astype(np.float32) for o, lk in zip(look_of, looks, strict=True) if o == i],
+                       "count": None, "t": None, "stops": 0}
+                      for i, n, g in zip(d["ids"], d["names"], groups, strict=True)]
 
 
 def draw(frame: np.ndarray, tracks: list[Track], counter: LineCounter, people: int, label: bool = True,

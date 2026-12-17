@@ -12,9 +12,9 @@ flowchart LR
     I --> K["Comptage<br/>pieds dans les zones,<br/>seuil par caméra"]
     K --> DB[("SQLite (WAL)<br/>caméras, mesures")]
     K --> M["Images annotées<br/>2 400 px, gardées 24 h"]
-    F["Flask + waitress<br/>tableau de bord, API"] --> DB
+    F["Flask + waitress<br/>station 3D, tableau de bord, API"] --> DB
     F --> M
-    L["Mode direct<br/>suivi + ligne de comptage,<br/>pause quand la caméra tourne,<br/>son propre modèle"] -->|"totaux par minute"| DB
+    L["Mode direct<br/>suivi + ligne de comptage,<br/>suit la caméra qui tourne,<br/>un chiffre par vue,<br/>son propre modèle"] -->|"totaux par minute,<br/>arrêts par vue"| DB
     L -->|"image analysée, en mémoire"| F
   end
   Y["Livecams Vagère et Arc 2000<br/>YouTube, lues par yt-dlp<br/>FLOWVIEW_LIVECAMS"] --> L
@@ -29,8 +29,9 @@ flowchart LR
 | Comptage | Une personne compte dans la zone de ses pieds, avec une marge d'une personne ; seuil par caméra, plus haut hors des heures d'ouverture | `app/inference.py` (`count`), `configs/` | Fiches 0032, 0041 et 0042 |
 | Stockage | SQLite en mode WAL : un seul écrivain (le planificateur), des lecteurs (Flask) | `app/db.py` | Un fichier, aucun serveur ; suffisant pour une station (veille Q4) |
 | Images | Image annotée réduite à 2 400 px, sans flou, effacée après 24 h ; la pleine résolution n'est jamais écrite | `app/service.py` (`purge_images`) | Fiche 0046 et `conformite.md` |
-| Front et API | Flask, servi par waitress (8 threads) ; `/api/infer` reçoit une image et renvoie les décomptes | `app/__init__.py`, `app/__main__.py` | Énoncé ; waitress tourne aussi sous Windows |
-| Mode direct (facultatif) | Une vidéo ou un flux autorisé ; chaque personne suivie tant qu'elle est dans le champ ; passages comptés sur une ligne ; images sautées si le modèle est en retard ; seuls les totaux par minute sont écrits | `flowview/track.py`, `app/live.py` | Fiche 0049 ; le mode direct de la veille Q4, pour un passage étroit (entrée d'une remontée) |
+| Front et API | Flask, servi par waitress (12 threads) ; `/api/infer` reçoit une image et renvoie les décomptes | `app/__init__.py`, `app/__main__.py` | Énoncé ; waitress tourne aussi sous Windows |
+| Accueil 3D | La maquette de la fiche 0015 sur les vraies mesures : three.js, relief Terrarium, remontées et pistes OpenStreetMap ; alertes au-dessus et en dessous de la normale ; journée prévue ; image zoomable, cadres et zones dessinés par-dessus | `app/station.py`, `app/static/js/station.js`, `viewer.js` | Fiche 0055 |
+| Mode direct | Une vidéo ou un flux autorisé ; chaque personne suivie tant qu'elle est dans le champ ; passages comptés sur une ligne ; images sautées si le modèle est en retard ; seuls les totaux par minute et les arrêts par vue sont écrits. Sur une caméra qui tourne : les suivis glissent avec l'image, et chaque vue garde le chiffre de son dernier arrêt | `flowview/track.py`, `app/live.py` | Fiches 0049, 0054 et 0056 ; le mode direct de la veille Q4, pour un passage étroit (entrée d'une remontée) |
 | Livraison | GitHub Actions : lint, tests, construction de l'image sur `dev` et `main` ; image publiée sur ghcr.io depuis `main` | `.github/workflows/` | Fiche 0017 |
 | Démo | Profil Compose `demo` : une webcam simulée rejoue les images de référence | `docker-compose.yml`, `scripts/replay.py` | Fiche 0040 |
 

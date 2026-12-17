@@ -25,7 +25,7 @@ from zoneinfo import ZoneInfo
 from PIL import Image
 
 from app import db
-from app.inference import annotate, count, threshold
+from app.inference import annotate, box_list, count, threshold
 from flowview.integrity import is_doubled
 
 USER_AGENT = "FlowView-school-project/0.1 (Place Publique)"
@@ -179,9 +179,10 @@ def measure(con, detector, cam: dict, media_dir: Path, retries: int = RETRIES, w
     when = datetime.fromisoformat(captured or fetched)
     when = (when if when.tzinfo else when.replace(tzinfo=UTC)).astimezone(LOCAL_TZ)
     res = count(img, detector, cam["classes"], cam["zones_key"], threshold(cam["zones_key"], when))
-    annotate(img, res.boxes).save(media_dir / name, quality=85)
+    annotate(img, res.boxes, frames=False).save(media_dir / name, quality=85)   # the page draws the boxes over it
     mid = db.add_measure(con, cam["id"], "ok", total=res.total, counts=res.counts, zones=res.zones, image=name,
-                         captured_utc=captured, attempts=attempts, fetched_utc=fetched, image_sha=sha)
+                         captured_utc=captured, attempts=attempts, fetched_utc=fetched, image_sha=sha,
+                         boxes=box_list(res, img.size))
     purge_images(con, media_dir)
     return {"id": mid, "status": "ok", "total": res.total, "counts": res.counts, "zones": res.zones, "image": name}
 
@@ -346,6 +347,41 @@ def is_alert(total: int | None, normal: float | None) -> bool:
     return total >= ALERT_RATIO * normal and total - normal >= ALERT_MIN_GAP
 
 
+def is_below(total: int | None, normal: float | None) -> bool:
+    """Fewer people than usual, by the same margins as an alert the other way: at most 2/3 of the normal and at least
+    5 people fewer (a lift that empties while it usually queues)."""
+    if total is None or normal is None:
+        return False
+    return total * ALERT_RATIO <= normal and normal - total >= ALERT_MIN_GAP
+
+
+def forecast(con, cam_id: int, day: date, start_min: int = 8 * 60, end_min: int = 18 * 60, step: int = 15,
+             history: int = HISTORY_ROWS) -> list[dict]:
+    """What a day should look like, slot by slot: the usual level of earlier days of the same kind (every kind while
+    fewer than 3 are known), as in series. [{m, normal, low, high, days, basis}], None where nothing is known."""
+    same: dict[date, tuple[list[int], list[int]]] = {}
+    every: dict[date, tuple[list[int], list[int]]] = {}
+    kind = day_kind(day)
+    for m in db.measures(con, cam_id, history):
+        t = local_time(m)
+        if m["status"] != "ok" or t.date() >= day:
+            continue
+        minute = t.hour * 60 + t.minute
+        for store in ((same,) if day_kind(t.date()) == kind else ()) + (every,):
+            mins, totals = store.setdefault(t.date(), ([], []))
+            i = bisect_right(mins, minute)
+            mins.insert(i, minute)
+            totals.insert(i, m["total"])
+    out = []
+    for minute in range(start_min, end_min + 1, step):
+        u, basis = usual(same, minute), kind
+        if u is None:
+            u, basis = usual(every, minute), "tous"
+        out.append({"m": minute, "normal": u and u["normal"], "low": u and u["low"], "high": u and u["high"],
+                    "days": u["days"] if u else 0, "basis": basis if u else None})
+    return out
+
+
 def series(con, cam_id: int, limit: int = 500, history: int = HISTORY_ROWS) -> list[dict]:
     """The last `limit` measures in time order, each with the usual level and the alert flag; no_data points keep
     total = None.
@@ -384,8 +420,8 @@ def series(con, cam_id: int, limit: int = 500, history: int = HISTORY_ROWS) -> l
                     "days": u["days"] if u else 0, "basis": basis, "kind": kind,
                     "holiday": public_holidays(t.year).get(d), "school_zones": (off := school_holidays(d)),
                     "off": who_is_off(off),
-                    "alert": is_alert(m["total"], n), "image": m["image"], "zones": m["zones"], "counts": m["counts"],
-                    "error": m["error"]})
+                    "alert": is_alert(m["total"], n), "below": is_below(m["total"], n), "image": m["image"],
+                    "zones": m["zones"], "counts": m["counts"], "error": m["error"], "boxes": m.get("boxes")})
     return out
 
 

@@ -79,6 +79,10 @@ def test_measure_counts_and_keeps_the_image(tmp_path):
     assert m["status"] == "ok" and m["total"] == 4 and m["counts"] == {"personne": 4, "voiture": 1}
     assert (tmp_path / m["image"]).exists()
     assert db.last_measure(con, cid)["captured_utc"] == "2026-01-10T09:05:00+00:00"
+    # the people are kept as boxes, in fractions of the image, and the image itself stays clean: the page draws them
+    boxes = db.last_image(con, cid)["boxes"]
+    assert len(boxes) == 4 and boxes[0] == [round(10 / 320, 4), round(10 / 80, 4), round(20 / 320, 4), 0.5, 0.9, None]
+    assert Image.open(tmp_path / m["image"]).convert("L").getextrema() == (200, 200)
 
 
 def test_viewer_source_gives_the_full_resolution_image_once(tmp_path, monkeypatch):
@@ -278,7 +282,7 @@ def test_dashboard_names_the_kind_of_day(app, tmp_path):
     cid = db.add_camera(con, "Grizzly", "http://127.0.0.1:9/cam.jpg")
     for d in ("2027-02-08", "2027-02-09", "2027-02-10", "2027-02-15"):      # zone C off, then zones A and C
         db.add_measure(con, cid, "ok", total=30, fetched_utc=f"{d}T09:00:00+00:00")
-    page = html.unescape(app.test_client().get("/").get_data(as_text=True))
+    page = html.unescape(app.test_client().get("/camera").get_data(as_text=True))
     assert "Vacances scolaires : zones A et C, Pays-Bas et Angleterre" in page
     assert "Comparé aux autres jours de vacances scolaires, à la même heure" in page
 
@@ -412,3 +416,45 @@ def test_people_in_a_removed_zone_are_not_counted():
     res = count(Image.new("RGB", (1200, 244)), OnSlopeAndAtStation(), ["personne"], "grizzly", conf=0.5)
     assert res.zones == {"GRZ-G1": 1}
     assert res.total == 1
+
+
+def test_fewer_people_than_usual_is_said_too():
+    from app.service import is_below
+    assert is_below(5, 12) and not is_below(9, 12)       # at most 2/3 of the normal and at least 5 fewer
+    assert not is_below(0, 3)                            # 0 instead of 3 is not worth a word
+    assert not is_below(None, 12) and not is_below(5, None)
+
+
+def test_forecast_gives_the_usual_day_slot_by_slot(tmp_path):
+    from datetime import date
+
+    from app.service import forecast
+    con = db.connect(tmp_path / "f.sqlite")
+    cid = db.add_camera(con, "Grizzly", "http://127.0.0.1:9/cam.jpg")
+    for d in ("2027-01-11", "2027-01-12", "2027-01-13"):                # three Mondays to Wednesdays, outside holidays
+        for hour, n in ((9, 10), (11, 40), (14, 20)):                    # UTC; 10:00, 12:00 and 15:00 in Les Arcs
+            db.add_measure(con, cid, "ok", total=n, fetched_utc=f"{d}T{hour:02d}:00:00+00:00")
+    f = {x["m"]: x for x in forecast(con, cid, date(2027, 1, 14))}       # a Thursday
+    assert f[12 * 60]["normal"] == 40 and f[12 * 60]["basis"] == "semaine" and f[12 * 60]["days"] == 3
+    assert f[10 * 60]["normal"] == 10 and f[8 * 60]["normal"] is None    # nothing known before 9:30
+    assert {m for m, x in f.items() if x["normal"] == 40} == set(range(11 * 60 + 30, 12 * 60 + 31, 15))   # the peak, ± 30 min
+
+
+def test_home_is_the_station_in_3d_with_real_cameras(app):
+    c = app.test_client()
+    con = app.extensions["flowview"]["con"]
+    cid = db.add_camera(con, "Grizzly", "http://127.0.0.1:9/cam.jpg", zones_key="grizzly")
+    for d in ("2027-01-11", "2027-01-12", "2027-01-13"):
+        db.add_measure(con, cid, "ok", total=20, fetched_utc=f"{d}T09:00:00+00:00")
+    db.add_measure(con, cid, "ok", total=3, fetched_utc="2027-01-14T09:00:00+00:00",
+                   boxes=[[0.1, 0.2, 0.15, 0.4, 0.8, "GRZ-G1"]])
+    page = c.get("/").get_data(as_text=True)
+    assert "station-data" in page and "js/station.js" in page and "arcs-data.js" in page
+    site = c.get("/api/station").get_json()["sites"][0]
+    assert site["kind"] == "cam" and site["lnglat"] == [6.792144, 45.548214] and site["lift"] == "Grizzly"
+    assert site["state"] == "below" and site["total"] == 3 and site["normal"] == 20      # 3 instead of 20
+    assert len(site["forecast"]) == 41 and site["forecast"][0]["m"] == 8 * 60           # every 15 min, 8:00 to 18:00
+    assert "Station 3D" in c.get("/camera").get_data(as_text=True)
+    zones = c.get("/api/zones/grizzly").get_json()["zones"]
+    assert zones and all(0 <= x <= 1 and 0 <= y <= 1 for z in zones for part in z["parts"] for x, y in part)
+    assert c.get("/api/zones/nowhere").status_code == 404

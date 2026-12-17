@@ -19,6 +19,7 @@ import threading
 import time
 from collections import deque
 from datetime import UTC, datetime
+from pathlib import Path
 
 from app import db
 
@@ -26,17 +27,22 @@ from app import db
 
 # The station's livecams (lesarcs.com/fr/livecams, checked live on 16/12/2026). They tour their views ('tour'):
 # passages are counted only while the camera stands still (flowview.track.CameraMotion), across a line in the middle
-# of whatever view it shows; people in view are counted all the time.
+# of whatever view it shows; people in view are counted all the time. Positions: docs/sources.md § 1.2.
+# 'view_match': the lowest likeness of two stops on the same view (flowview.track.ViewBook), halfway between the
+# same-view and other-view likeness measured on 40 min of each livecam, night of 16/12 (ADR 0056).
 LIVECAMS = {
     "vagere": {"name": "Vagère", "place": "Arc 1800, départ du télésiège de la Vagère",
                "page": "https://www.lesarcs.com/fr/livecams/livecam-vagere", "source": "youtube:SXXHa5SoAHo",
-               "line": "0.5,0.55,0.5,1", "tour": True},
+               "line": "0.5,0.55,0.5,1", "tour": True, "view_match": 0.58,
+               "lnglat": [6.779448, 45.573521], "sector": "1800", "lift": "Vagère"},
     "arc-2000": {"name": "Arc 2000", "place": "Front de neige d'Arc 2000, au pied des résidences",
                  "page": "https://www.lesarcs.com/fr/livecams/livecam-arc-2000", "source": "youtube:B0vZX9GnpxI",
-                 "line": "0.5,0.45,0.5,1", "tour": True},
+                 "line": "0.5,0.45,0.5,1", "tour": True, "view_match": 0.25,
+                 "lnglat": [6.831508, 45.570226], "sector": "2000", "lift": None},
     "varet": {"name": "Varet", "place": "Sommet du Varet, Arc 2000",
               "page": "https://www.lesarcs.com/fr/livecams/livecam-varet", "source": "youtube:BuB981VNriE",
-              "line": "0.5,0.5,0.5,1", "tour": True},
+              "line": "0.5,0.5,0.5,1", "tour": True,
+              "lnglat": [6.836826, 45.554962], "sector": "2000", "lift": "Varet"},
 }
 DEFAULT_LIVECAMS = "vagere,arc-2000"
 MAX_VIEWERS = 3        # each open stream holds one of the server's threads; the measures need the rest
@@ -122,7 +128,7 @@ class Recent:
 class Live:
     def __init__(self, con, detector, source: str | None = None, line: str | None = None, loop: bool | None = None,
                  key: str = "video", name: str = "Vidéo", place: str = "", page: str | None = None,
-                 tour: bool = False):
+                 tour: bool = False, views_path: Path | None = None, view_match: float = 0.6):
         self.con, self.detector, self.tour = con, detector, tour
         self.key, self.name, self.place, self.page = key, name, place, page
         self.source = source if source is not None else os.environ.get("FLOWVIEW_VIDEO")
@@ -146,11 +152,21 @@ class Live:
         self._minute: str | None = None
         self._acc: dict | None = None
         self.retry_s = 5.0                                             # first wait before opening a cut stream again
+        # a touring camera: the views it stops on, learnt as it goes or from a long recording, kept across restarts
+        self.views_path, self.book = views_path, None
+        if tour:
+            from flowview.track import ViewBook
+            self.book = ViewBook(min_corr=view_match)
+            if views_path is not None and Path(views_path).exists():
+                self.book.load(views_path)
+        self.state.update(view=None, views=[], present=None, groups=[])
 
     @classmethod
-    def of(cls, con, detector, cam: dict) -> Live:
+    def of(cls, con, detector, cam: dict, views_dir: Path | None = None) -> Live:
         return cls(con, detector, source=cam["source"], line=cam.get("line"), key=cam["key"], name=cam["name"],
-                   place=cam.get("place", ""), page=cam.get("page"), tour=cam.get("tour", False))
+                   place=cam.get("place", ""), page=cam.get("page"), tour=cam.get("tour", False),
+                   views_path=None if views_dir is None else Path(views_dir) / f"{cam['key']}.npz",
+                   view_match=cam.get("view_match", 0.6))
 
     @property
     def configured(self) -> bool:
@@ -259,6 +275,7 @@ class Live:
         tracker = Tracker(max_lost=keep)
         motion = CameraMotion() if self.tour else None
         moving = was_moving = False
+        view, seen, since = None, [], None                  # the view of the current stop and the people seen on it
         with self.lock:
             self.state.update(running=True, error=None,
                               started_utc=self.state["started_utc"] or datetime.now(UTC).isoformat(timespec="seconds"))
@@ -266,16 +283,30 @@ class Live:
         for done, (frame, no) in enumerate(self._frames(cap, fps), 1):
             img = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
             dets = [(c, tuple(b)) for label, c, b in self.detector.detect(img) if label == "personne"]
-            tracks = tracker.step(dets, gap=no - last_no)
-            last_no = no
             if motion is not None:
                 moving = motion.update(frame)
+                if motion.cut:
+                    tracker.clear()             # another view: nobody carries over
+                else:
+                    tracker.pan(motion.dx, motion.dy)   # the camera turns: the tracks turn with the scene
                 if moving and not was_moving:
                     counter.forget(set())       # the sides seen before the move mean nothing after it
                 was_moving = moving
+            tracks = tracker.step(dets, gap=no - last_no)
+            last_no = no
             if not moving:
                 counter.update(tracks)
             counter.forget({t.id for t in tracker.tracks})
+            if self.book is not None:
+                now = time.time()
+                if not moving:
+                    if view is None:                        # a new stop: which view is it?
+                        view, seen, since = self.book.match(frame), [], datetime.now(UTC)
+                    seen.append(len(tracks))
+                    self.book.seen(view, seen, now)         # replaces this view's count, never adds to it
+                elif view is not None:                      # the stop ended
+                    self._end_stop(view, seen, since)
+                    view = None
             shown = draw(frame, tracks, counter, len(tracks), label=False, paused=moving)
             if shown.shape[1] > DISPLAY_WIDTH:
                 shown = cv2.resize(shown, (DISPLAY_WIDTH, round(shown.shape[0] * DISPLAY_WIDTH / shown.shape[1])),
@@ -293,14 +324,31 @@ class Live:
                 self.jpeg = buf.tobytes() if ok else self.jpeg
                 self.state.update(people=len(tracks), forward=counter.forward, backward=counter.backward, moving=moving,
                                   analysed_per_s=round(done / (time.perf_counter() - t_run), 2))
+                if self.book is not None:
+                    now = time.time()
+                    self.state.update(view=None if view is None else {"id": view["id"], "name": view["name"],
+                                                                      "group": view["group"]},
+                                      views=self.book.summary(now), present=self.book.present(now),
+                                      groups=self.book.groups(now))
+        if view is not None:
+            self._end_stop(view, seen, since)
         return counter
+
+    def _end_stop(self, view: dict, seen: list[int], since: datetime) -> None:
+        if seen and self.con is not None:
+            db.add_live_stop(self.con, self.store, view["id"], since.isoformat(timespec="seconds"),
+                             datetime.now(UTC).isoformat(timespec="seconds"), view["count"])
+        if self.views_path is not None:
+            Path(self.views_path).parent.mkdir(parents=True, exist_ok=True)
+            self.book.save(self.views_path)
 
     def _save(self) -> None:
         acc = self._acc
         if self._minute and acc and acc["n"]:
             db.add_live_minute(self.con, self.store, self._minute + ":00+00:00", acc["f"] - acc["f0"],
                                acc["b"] - acc["b0"], acc["max"], acc["sum"] / acc["n"],
-                               acc["still"] / acc["n"] if self.tour else None)
+                               acc["still"] / acc["n"] if self.tour else None,
+                               self.book.present(time.time()) if self.book is not None else None)
 
     def open_stream(self) -> bool:
         with self.lock:

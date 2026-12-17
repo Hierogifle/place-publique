@@ -30,6 +30,7 @@ class Result:
     counts: dict[str, int]
     zones: dict[str, int]
     boxes: list[tuple[str, float, list[float]]] = field(default_factory=list)
+    where: list[str | None] = field(default_factory=list)       # zone of each box, None without zones
 
     @property
     def total(self) -> int:
@@ -101,7 +102,7 @@ def count(img: Image.Image, detector, classes: list[str], zones_key: str | None 
     conf = threshold(zones_key) if conf is None else conf
     counts = {c: 0 for c in classes}
     zones: dict[str, int] = {}
-    kept = []
+    kept, where = [], []
     for label, score, box in detector.detect(img, cam):
         if label not in counts or score < conf:
             continue
@@ -114,7 +115,16 @@ def count(img: Image.Image, detector, classes: list[str], zones_key: str | None 
         if z and label == "personne":
             zones[z] = zones.get(z, 0) + 1
         kept.append((label, score, box))
-    return Result(counts, zones, kept)
+        where.append(z)
+    return Result(counts, zones, kept, where)
+
+
+def box_list(res: Result, size: tuple[int, int]) -> list[list]:
+    """The counted boxes as stored with a measure: [x0, y0, x1, y1, confidence, zone], in fractions of the image, so
+    that the page draws them over the image at any zoom (they can be shown or hidden)."""
+    w, h = size
+    return [[round(b[0] / w, 4), round(b[1] / h, 4), round(b[2] / w, 4), round(b[3] / h, 4), round(c, 2), z]
+            for (label, c, b), z in zip(res.boxes, res.where or [None] * len(res.boxes)) if label == "personne"]
 
 
 def annotate(img: Image.Image, boxes: list[tuple[str, float, list[float]]], frames: bool = True,

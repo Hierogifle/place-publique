@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}En direct · FlowView{% endblock %}
 {% block summary %}
-<div class="summary"><a class="btn" href="{{ url_for('dashboard') }}">Tableau de bord</a></div>
+<div class="summary"><a class="btn" href="{{ url_for('home') }}">Station 3D</a><a class="btn" href="{{ url_for('dashboard') }}">Caméras</a></div>
 {% endblock %}
 {% block body %}
 <main class="grid">
@@ -17,13 +17,13 @@
       </nav>
       {% endif %}
       {% if live.configured %}
-      <figure class="shot" style="margin-top:0">
-        <img id="live" src="{{ url_for('live_stream', key=live.key) }}" alt="Vidéo analysée en direct : personnes encadrées, trajectoires et ligne de comptage">
-      </figure>
+      <figure class="shot" style="margin-top:0"><div id="live-view"></div></figure>
+      <script>document.addEventListener('DOMContentLoaded', () => FlowViewer.attach(document.getElementById('live-view'), {src: {{ url_for('live_stream', key=live.key) | tojson }}, overlay: false, alt: 'Vidéo analysée en direct : personnes encadrées, trajectoires et ligne de comptage'}));</script>
       <div class="facts">
         <div class="fig"><small>Dans l'image</small><div class="big" id="people">{{ state.people }}</div></div>
         <div class="fig"><small>Passages {{ live.directions[0] }}</small><div class="mid" id="fwd">{{ state.forward }}</div></div>
         <div class="fig"><small>Passages {{ live.directions[1] }}</small><div class="mid" id="bwd">{{ state.backward }}</div></div>
+        {% if live.tour %}<div class="fig"><small>Sur tout le tour, chaque vue une fois</small><div class="mid" id="present">{{ '—' if state.present is none else state.present }}</div></div>{% endif %}
       </div>
       <p class="dayline" style="padding:0 var(--space-5) var(--space-5)"><span id="pace">{% if state.analysed_per_s %}{{ '%.1f' | format(state.analysed_per_s) | replace('.', ',') }} images analysées par seconde{% else %}Démarrage du modèle…{% endif %}</span>
         {% if live.tour %}<span aria-hidden="true"> · </span><span id="motion">{{ 'Caméra en mouvement : passages en pause' if state.moving else 'Caméra immobile : passages comptés' }}</span>{% endif %}
@@ -34,6 +34,17 @@
     </section>
   </div>
   <aside class="col">
+    {% if live.tour %}
+    <section class="card" aria-labelledby="views-title">
+      <div class="card-h"><h2 id="views-title">Par vue</h2><p>dernier arrêt de la caméra</p></div>
+      <table class="zones" id="views">
+        <caption id="groups" class="dayline" style="caption-side:top;text-align:left;padding:0 var(--space-5) var(--space-3)"></caption>
+        <thead><tr><th>Vue</th><th>Personnes</th><th>Vue il y a</th><th>Arrêts</th></tr></thead>
+        <tbody><tr><td colspan="4">La caméra n'a pas encore fini son premier arrêt.</td></tr></tbody>
+      </table>
+      <p class="dayline" style="padding:var(--space-3) var(--space-5) var(--space-5)">La caméra s'arrête sur quelques vues. À chaque arrêt, le chiffre de la vue est remplacé : 6 personnes revues au retour restent 6, pas 12.</p>
+    </section>
+    {% endif %}
     <section class="card" aria-labelledby="min-title">
       <div class="card-h"><h2 id="min-title">Minute par minute</h2><p>gardé en base</p></div>
       <table class="zones" id="minutes">
@@ -57,7 +68,15 @@ async function tick() {
     document.getElementById('pace').textContent = r.analysed_per_s ? `${r.analysed_per_s.toLocaleString('fr-FR', {maximumFractionDigits: 1})} images analysées par seconde` : 'Démarrage du modèle…';
     document.getElementById('err').textContent = r.error || '';
     const motion = document.getElementById('motion');
-    if (motion) motion.textContent = r.moving ? 'Caméra en mouvement : passages en pause' : 'Caméra immobile : passages comptés';
+    if (motion) motion.textContent = r.moving ? 'Caméra en mouvement : passages en pause' : `Caméra immobile${r.view ? ' sur ' + (r.view.name || 'la vue ' + r.view.id) : ''} : passages comptés`;
+    if (TOUR) {
+      document.getElementById('present').textContent = r.present ?? '—';
+      const ago = s => s === null ? '—' : s < 60 ? `${s} s` : `${Math.round(s / 60)} min`;
+      const esc = t => String(t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+      document.getElementById('groups').textContent = (r.groups || []).map(g => `${g.group} : ${g.count}`).join(' · ');
+      const vrows = (r.views || []).filter(v => v.count !== null).map(v => `<tr${r.view && r.view.id === v.id ? ' class="on"' : ''}><td>${esc(v.name || 'Vue ' + v.id)}${v.group ? `<br><small>${esc(v.group)}</small>` : ''}</td><td>${v.count}</td><td>${ago(v.age_s)}</td><td>${v.stops}</td></tr>`);
+      document.querySelector('#views tbody').innerHTML = vrows.join('') || '<tr><td colspan="4">La caméra n\'a pas encore fini son premier arrêt.</td></tr>';
+    }
     const still = m => TOUR ? `<td>${m.still_share === null ? '—' : Math.round(m.still_share * 100) + ' %'}</td>` : '';
     const rows = r.minutes.slice(-12).reverse().map(m => `<tr><td>${hm(m.minute_utc)}</td><td>${m.forward + m.backward}</td><td>${m.people_max}</td>${still(m)}</tr>`);
     document.querySelector('#minutes tbody').innerHTML = rows.join('') || '<tr><td colspan="4">La première minute arrive.</td></tr>';

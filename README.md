@@ -9,10 +9,11 @@ Projet de Master 2 Data / IA (La Plateforme_, 2026). Client de démonstration : 
 ## Ce que fait FlowView
 - **Compte les personnes zone par zone**, toutes les 5 minutes, sur chaque webcam : YOLO26s pré-entraîné, image découpée en tuiles, une personne comptée dans la zone de ses pieds.
 - **Compare à l'habitude :** chaque mesure est comparée aux jours du même type (semaine, week-end ou férié, vacances scolaires en France, Belgique, Pays-Bas et Angleterre), à la même heure. Le tableau de bord donne la normale et sa fourchette : « entre 15 et 23, 8 jours sur 10 ».
-- **Alerte** quand l'affluence dépasse 1,5 fois la normale, avec au moins 5 personnes de plus.
+- **Alerte** quand l'affluence dépasse 1,5 fois la normale, avec au moins 5 personnes de plus ; le signale aussi quand elle tombe aux 2/3 de la normale, avec au moins 5 personnes de moins.
+- **La station en 3D à l'accueil :** relief, remontées, pistes et chaque caméra à sa place, colorée selon son état. Un clic ouvre la journée prévue (la normale créneau par créneau), les chiffres du jour et l'image, zoomable, avec les cadres des personnes comptées et les zones annotées. Le tableau de bord en liste est sur `/camera`.
 - **Ne ment pas sur les trous :** une caméra muette donne « pas de donnée », jamais zéro.
 - **Dit où il est fiable :** chaque zone a un statut mesuré, « comptée » ou « tendance » (sous-compte connu, chiffré au survol) ; une zone trop peu fiable est retirée du total.
-- **Mode direct, en option :** sur une vidéo, chaque personne est suivie tant qu'elle est dans le champ, et ses passages sur une ligne sont comptés par minute (page « En direct »).
+- **Mode direct :** sur une vidéo, chaque personne est suivie tant qu'elle est dans le champ, et ses passages sur une ligne sont comptés par minute (page « En direct »). Les livecams Vagère et Arc 2000 tournent : le suivi suit le mouvement de la caméra, et chaque vue où elle s'arrête garde son propre chiffre. Une vue revue remplace son chiffre au lieu de s'y ajouter.
 
 Ce qu'il ne fait pas : reconnaître une personne, donner des « visiteurs de la journée », agir sur les remontées. Il informe, l'humain décide.
 
