@@ -29,7 +29,7 @@ FLOWVIEW_ALLOW_LOCAL=1 python -m app
 ## Ce qui est en place (→ [0038](decisions/0038-service-du-palier-2.md))
 | Exigence du sujet | Où |
 |---|---|
-| API d'inférence : image → décompte par classe + image annotée floutée | `POST /api/infer`, `app/inference.py` |
+| API d'inférence : image → décompte par classe + image annotée (sans flou depuis la fiche 0046) | `POST /api/infer`, `app/inference.py` |
 | Base SQLite : caméras, mesures, « pas de donnée » | `app/db.py` |
 | Planification à intervalle configurable, réessai, UTC | `app/service.py` (APScheduler) |
 | Caméra muette = « pas de donnée », jamais zéro | `measure()` ; la base refuse un zéro sur une mesure manquante (test) |

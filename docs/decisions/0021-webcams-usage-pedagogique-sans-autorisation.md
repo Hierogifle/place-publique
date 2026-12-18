@@ -1,7 +1,7 @@
 # 0021 — Images des webcams : usage pédagogique sans autorisation, avec garde-fous
 
 - **Date :** 2026-11-18
-- **Statut :** Acceptée, garde-fou n° 2 modifié par [0024](0024-collecte-scriptee-adresses-du-lecteur.md)
+- **Statut :** Acceptée, garde-fou n° 2 modifié par [0024](0024-collecte-scriptee-adresses-du-lecteur.md), garde-fou n° 4 modifié par [0046](0046-images-de-la-journee-sans-flou.md) (démo et soutenance sans flou)
 - **Décideurs :** Romuald
 
 ## Contexte

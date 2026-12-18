@@ -21,6 +21,9 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+CAMERAS = {"ARC": ("Arcabulle", "Arc 1800, télésiège de l'Arcabulle", "arcabulle"),
+           "GRZ": ("Grizzly", "Peisey-Vallandry, télésiège du Grizzly", "grizzly"),
+           "MTB": ("Mont-Blanc", "Les Arcs, télésiège du Mont-Blanc", "mont-blanc")}
 
 
 def http(method: str, url: str, data: dict | None = None, timeout: float = 5):
@@ -71,9 +74,10 @@ class Demo:
         return http("GET", self.app + "/api/cameras")
 
     def add_camera(self) -> None:
+        name, location, zones_key = CAMERAS[self.a.camera.upper()]      # the zones must match the replayed images
         http("POST", self.app + "/cameras/new", {
-            "name": "Arcabulle (rejeu)", "url": self.cam_url, "location": "Arc 1800, télésiège de l'Arcabulle",
-            "zones_key": "arcabulle", "classes": ["personne"], "interval_s": str(self.a.interval)})
+            "name": f"{name} (rejeu)", "url": self.cam_url, "location": location,
+            "zones_key": zones_key, "classes": ["personne"], "interval_s": str(self.a.interval)})
 
     def counts(self) -> tuple[int, int, int]:
         """(measures, ok, no_data) of the first camera."""

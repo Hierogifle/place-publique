@@ -1,9 +1,9 @@
-"""Inference: image in, counts per class (and per zone) plus an annotated image with people blurred.
+"""Inference: image in, counts per class (and per zone) plus an annotated image at display width.
 
 The detector runs by overlapping 640 px tiles enlarged to 1 280 px, only where a counting zone is (ADR 0041:
 far-away skiers become twice as tall for the model). Thresholds come from configs/detector.json: one per camera
-during opening hours, a higher one outside them. Blurring is done here, on the server, before the
-image is stored or shown: no unblurred person ever leaves this module.
+during opening hours, a higher one outside them. The annotated image is not blurred (ADR 0046: the station owns
+its images and alone processes them); the service keeps it 24 hours.
 """
 from __future__ import annotations
 
@@ -30,6 +30,7 @@ class Result:
     counts: dict[str, int]
     zones: dict[str, int]
     boxes: list[tuple[str, float, list[float]]] = field(default_factory=list)
+    where: list[str | None] = field(default_factory=list)       # zone of each box, None without zones
 
     @property
     def total(self) -> int:
@@ -101,7 +102,7 @@ def count(img: Image.Image, detector, classes: list[str], zones_key: str | None 
     conf = threshold(zones_key) if conf is None else conf
     counts = {c: 0 for c in classes}
     zones: dict[str, int] = {}
-    kept = []
+    kept, where = [], []
     for label, score, box in detector.detect(img, cam):
         if label not in counts or score < conf:
             continue
@@ -114,13 +115,26 @@ def count(img: Image.Image, detector, classes: list[str], zones_key: str | None 
         if z and label == "personne":
             zones[z] = zones.get(z, 0) + 1
         kept.append((label, score, box))
-    return Result(counts, zones, kept)
+        where.append(z)
+    return Result(counts, zones, kept, where)
 
 
-def annotate(img: Image.Image, boxes: list[tuple[str, float, list[float]]], frames: bool = True) -> Image.Image:
-    """Blur every detected person (privacy), then draw thin frames; return an image at display width."""
+def box_list(res: Result, size: tuple[int, int]) -> list[list]:
+    """The counted boxes as stored with a measure: [x0, y0, x1, y1, confidence, zone], in fractions of the image, so
+    that the page draws them over the image at any zoom (they can be shown or hidden)."""
+    w, h = size
+    return [[round(b[0] / w, 4), round(b[1] / h, 4), round(b[2] / w, 4), round(b[3] / h, 4), round(c, 2), z]
+            for (label, c, b), z in zip(res.boxes, res.where or [None] * len(res.boxes)) if label == "personne"]
+
+
+def annotate(img: Image.Image, boxes: list[tuple[str, float, list[float]]], frames: bool = True,
+             blur: bool = False) -> Image.Image:
+    """Draw thin frames on the counted objects and return an image at display width.
+
+    No blur by default (ADR 0046): the images belong to the station, which alone processes them, and its operators
+    must see what the model saw. blur=True blurs every counted person, for a showing outside the station."""
     out = img.convert("RGB").copy()
-    for label, _, (x0, y0, x1, y1) in boxes:
+    for label, _, (x0, y0, x1, y1) in boxes if blur else []:
         if label != "personne":
             continue
         pad = max(2, int(0.1 * (y1 - y0)))
