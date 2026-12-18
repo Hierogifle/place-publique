@@ -83,11 +83,17 @@
       </ul>
     </section>
 
-    {% if last and last.zones %}
+    {% if last and cam.zinfo %}
     <section class="card" aria-labelledby="zones-title">
       <div class="card-h"><h2 id="zones-title">Par zone</h2><p>dernière mesure</p></div>
       <table class="zones"><tbody>
-        {% for z, n in last.zones | dictsort %}<tr><th scope="row">{{ z }}</th><td class="n">{{ n }}</td></tr>{% endfor %}
+        {% for z in cam.zinfo %}
+        <tr class="{{ 'off' if z.status == 'retirée' }}">
+          <th scope="row" title="{{ z.name }}"><b>{{ z.short }}</b> {{ z.name.split(" : ")[0] }}</th>
+          <td class="st">{% if z.status == 'tendance' %}<span class="badge trend" title="Le chiffre suit les hausses et les baisses, mais le modèle {{ 'sous' if z.bias < 0 else 'sur' }}-compte d'environ {{ (z.bias * 100) | abs | round | int }} % ici.">tendance</span>{% elif z.status == 'retirée' %}<span class="badge off" title="Le modèle ne sait pas compter ici : la zone n'entre pas dans le total.">non comptée</span>{% endif %}</td>
+          <td class="n">{{ '—' if z.status == 'retirée' else (last.zones or {}).get(z.id, 0) }}</td>
+        </tr>
+        {% endfor %}
       </tbody></table>
     </section>
     {% endif %}

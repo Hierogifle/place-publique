@@ -1,23 +1,27 @@
 """Inference: image in, counts per class (and per zone) plus an annotated image with people blurred.
 
-The detector runs by overlapping tiles on large panoramas (step 1.5 showed that a whole 18 000 px panorama
-shrunk to 640 or 1 280 px leaves people a few pixels tall). Blurring is done here, on the server, before the
+The detector runs by overlapping 640 px tiles enlarged to 1 280 px, only where a counting zone is (ADR 0041:
+far-away skiers become twice as tall for the model). Thresholds come from configs/detector.json: one per camera
+during opening hours, a higher one outside them. Blurring is done here, on the server, before the
 image is stored or shown: no unblurred person ever leaves this module.
 """
 from __future__ import annotations
 
+import json
 import threading
 from dataclasses import dataclass, field
+from datetime import datetime, time
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
 
 from flowview.preannotate import cut_by_tile, nms, tiles
-from flowview.zones import load_zones, zone_of
+from flowview.zones import load_zones, touches, without_removed, zone_bounds, zone_of
 
 COCO = {0: "personne", 2: "voiture", 7: "camion", 5: "bus", 15: "animal", 16: "animal", 17: "animal"}
 CLASSES = ["personne", "voiture", "camion", "bus", "animal"]
 ZONES_FILE = Path("configs/zones_lesarcs.json")
+SETTINGS_FILE = Path("configs/detector.json")
 DISPLAY_WIDTH = 2400
 
 
@@ -32,10 +36,31 @@ class Result:
         return self.counts.get("personne", 0)
 
 
+def settings(path: Path = SETTINGS_FILE) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def threshold(zones_key: str | None, when: datetime | None = None, cfg: dict | None = None) -> float:
+    """Confidence threshold for a camera at a local time (None: opening hours)."""
+    cfg = cfg or settings()
+    if when is not None:
+        start, end = (time.fromisoformat(t) for t in cfg["operating_hours"])
+        if not start <= when.time() < end:
+            return cfg["conf_off_hours"]
+    return cfg["conf"].get(zones_key or "", cfg["conf"]["default"])
+
+
 class Detector:
-    def __init__(self, weights: str = "models/yolo26n.pt", imgsz: int = 1280, tile: int | None = 1280,
-                 conf: float = 0.25, device: str | None = None):
-        self.weights, self.imgsz, self.tile, self.conf, self.device = weights, imgsz, tile, conf, device
+    def __init__(self, weights: str | None = None, imgsz: int | None = None, tile: int | None = None,
+                 conf: float | None = None, zones_only: bool | None = None, device: str | None = None):
+        cfg = settings()
+        self.weights = weights or cfg["weights"]
+        self.imgsz = imgsz or cfg["imgsz"]
+        self.tile = tile if tile is not None else cfg["tile"]
+        # boxes are kept down to the lowest threshold in use; count() applies the camera's own threshold
+        self.conf = conf if conf is not None else min([*cfg["conf"].values(), cfg["conf_off_hours"]])
+        self.zones_only = cfg["zones_only"] if zones_only is None else zones_only
+        self.device = device
         self._model = None
         self._lock = threading.Lock()
 
@@ -45,11 +70,15 @@ class Detector:
             self._model = YOLO(self.weights)
         return self._model
 
-    def detect(self, img: Image.Image) -> list[tuple[str, float, list[float]]]:
+    def detect(self, img: Image.Image, camera: dict | None = None) -> list[tuple[str, float, list[float]]]:
+        """Boxes of the COCO classes we count; with a camera and zones_only, only tiles that overlap a zone."""
         with self._lock:
             model = self._load()
             windows = [(0, 0, img.width, img.height)] if not self.tile or max(img.size) <= self.tile \
                 else tiles(img.width, img.height, self.tile, 0.25)
+            if camera and self.zones_only and len(windows) > 1:
+                bounds = zone_bounds(camera, img.size, margin=True)
+                windows = [w for w in windows if touches(w, bounds)]
             dets = []
             for x0, y0, x1, y1 in windows:
                 r = model.predict(img.crop((x0, y0, x1, y1)), imgsz=self.imgsz, conf=self.conf, device=self.device,
@@ -61,24 +90,30 @@ class Detector:
         return [(COCO[d["cls"]], d["conf"], d["box"]) for d in nms(dets)]
 
 
-def count(img: Image.Image, detector, classes: list[str], zones_key: str | None = None) -> Result:
-    """Count the chosen classes; with a zones key, only objects whose feet fall in a zone, people per zone."""
+def count(img: Image.Image, detector, classes: list[str], zones_key: str | None = None,
+          conf: float | None = None) -> Result:
+    """Count the chosen classes; with a zones key, only objects whose feet fall in a counted zone or its margin
+    (ADR 0042), people per zone.
+
+    conf: threshold to apply (default: the camera's opening-hours threshold of configs/detector.json)."""
     cam = load_zones(ZONES_FILE).get(zones_key) if zones_key else None
+    cam = without_removed(cam) if cam else None          # removed zones are not counted (ADR 0042)
+    conf = threshold(zones_key) if conf is None else conf
     counts = {c: 0 for c in classes}
     zones: dict[str, int] = {}
     kept = []
-    for label, conf, box in detector.detect(img):
-        if label not in counts:
+    for label, score, box in detector.detect(img, cam):
+        if label not in counts or score < conf:
             continue
         z = None
         if cam:
-            z = zone_of(((box[0] + box[2]) / 2, box[3]), cam, img.size)
+            z = zone_of(((box[0] + box[2]) / 2, box[3]), cam, img.size, margin=True)
             if z is None:
                 continue
         counts[label] += 1
         if z and label == "personne":
             zones[z] = zones.get(z, 0) + 1
-        kept.append((label, conf, box))
+        kept.append((label, score, box))
     return Result(counts, zones, kept)
 
 

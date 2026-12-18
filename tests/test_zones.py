@@ -68,3 +68,35 @@ def test_annotated_camera_keeps_last_part_of_each_zone():
     cam = {"image_size": [10, 10], "zones": [{"id": "A", "polygon": [[0, 0]]}, {"id": "B", "polygon": [[1, 1]]},
                                              {"id": "A", "polygon": [[2, 2]]}]}
     assert [z["polygon"] for z in annotated_camera(cam)["zones"]] == [[[1, 1]], [[2, 2]]]
+
+
+def test_tiles_far_from_every_zone_are_skipped():
+    from flowview.zones import touches, zone_bounds
+    cam = {"image_size": [100, 100], "zones": [{"id": "A", "polygon": [[10, 60], [40, 60], [40, 90], [10, 90]]}]}
+    b = zone_bounds(cam, (200, 200))                 # scaled x2
+    assert b == [(20, 120, 80, 180)]
+    assert touches((0, 100, 64, 164), b) and not touches((100, 0, 164, 64), b)
+
+
+def test_margin_counts_feet_just_outside_in_the_nearest_zone():
+    cam = {"image_size": [100, 100], "margin_px": 5, "zones": [
+        {"id": "A", "polygon": [[0, 0], [40, 0], [40, 100], [0, 100]]},
+        {"id": "B", "polygon": [[60, 0], [100, 0], [100, 100], [60, 100]]}]}
+    assert zones.zone_of((43, 50), cam, (100, 100)) is None              # the evaluation: polygons only
+    assert zones.zone_of((43, 50), cam, (100, 100), margin=True) == "A"
+    assert zones.zone_of((56, 50), cam, (100, 100), margin=True) == "B"
+    assert zones.zone_of((50, 50), cam, (100, 100), margin=True) is None  # farther than one margin
+    assert zones.zone_of((86, 50), cam, (200, 200), margin=True) == "A"  # the margin scales with the image
+    assert zones.zone_bounds(cam, (100, 100), margin=True)[0] == (-5, -5, 45, 105)
+
+
+def test_removed_zones_are_left_out():
+    cam = {"image_size": [10, 10], "zones": [{"id": "A", "status": "comptée", "polygon": []},
+                                              {"id": "B", "status": "retirée", "polygon": []}]}
+    assert [z["id"] for z in zones.without_removed(cam)["zones"]] == ["A"]
+
+
+def test_every_zone_has_a_measured_status_and_every_camera_a_margin():
+    for cam in CAMS.values():
+        assert cam["margin_px"] > 0
+        assert {z["status"] for z in cam["zones"]} <= {"comptée", "tendance", "retirée"}

@@ -5,6 +5,11 @@ inside zones only (ADR 0028). Polygons are stored in pixels of the reference pan
 scaled if an image has another size. A point that falls in two zones belongs to the first one
 listed; the config lists zones from smallest to largest, so the most specific zone wins.
 
+Since ADR 0042 a camera may have a margin (margin_px, one person tall): the service also counts feet just
+outside a zone, in the nearest zone, because people overflow the piste a little. The evaluation does not use
+it (annotators only saw the inside of the zones). A zone may be "retirée": the model cannot count there,
+so the service leaves it out.
+
 Usage (crops of the blind set, outside of the zone greyed out):
     python -m flowview.zones configs/zones_lesarcs.json data/reference/blind_set.csv \
         data/reference/images data/reference/sessions/A_zones [--skip ARC-03]
@@ -46,11 +51,55 @@ def point_in_polygon(p: Point, poly: list[Point]) -> bool:
     return inside
 
 
-def zone_of(p: Point, camera: dict, size: tuple[int, int]) -> str | None:
+def distance_to_polygon(p: Point, poly: list[Point]) -> float:
+    """Shortest distance from a point to the edges of a polygon."""
+    x, y = p
+    best = float("inf")
+    for (x0, y0), (x1, y1) in zip(poly, poly[1:] + poly[:1]):
+        dx, dy = x1 - x0, y1 - y0
+        t = 0.0 if dx == dy == 0 else max(0.0, min(1.0, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy)))
+        best = min(best, ((x - x0 - t * dx) ** 2 + (y - y0 - t * dy) ** 2) ** 0.5)
+    return best
+
+
+def margin_of(camera: dict, size: tuple[int, int]) -> float:
+    return camera.get("margin_px", 0) * size[0] / camera["image_size"][0]
+
+
+def zone_of(p: Point, camera: dict, size: tuple[int, int], margin: bool = False) -> str | None:
+    """Zone whose polygon holds the point; with margin, else the nearest zone within the camera's margin."""
+    parts = [(z["id"], scaled(z["polygon"], camera["image_size"], size)) for z in camera["zones"]]
+    for zid, poly in parts:
+        if point_in_polygon(p, poly):
+            return zid
+    m = margin_of(camera, size) if margin else 0
+    if m <= 0:
+        return None
+    d, zid = min((distance_to_polygon(p, poly), zid) for zid, poly in parts)
+    return zid if d <= m else None
+
+
+def without_removed(camera: dict) -> dict:
+    """The camera without its removed zones ("retirée", ADR 0042): what the service counts."""
+    return camera | {"zones": [z for z in camera["zones"] if z.get("status") != "retirée"]}
+
+
+def zone_bounds(camera: dict, size: tuple[int, int], margin: bool = False) -> list[tuple[float, float, float, float]]:
+    """Bounding box of every zone part (plus the margin if asked), in the pixels of an image of this size."""
+    m = margin_of(camera, size) if margin else 0
+    out = []
     for z in camera["zones"]:
-        if point_in_polygon(p, scaled(z["polygon"], camera["image_size"], size)):
-            return z["id"]
-    return None
+        poly = scaled(z["polygon"], camera["image_size"], size)
+        xs, ys = [p[0] for p in poly], [p[1] for p in poly]
+        out.append((min(xs) - m, min(ys) - m, max(xs) + m, max(ys) + m))
+    return out
+
+
+def touches(window: tuple[int, int, int, int], bounds: list[tuple[float, float, float, float]]) -> bool:
+    """Does a tile overlap at least one zone? A person counted in a zone has its feet inside, so a tile that
+    holds a whole counted person always overlaps that zone: the other tiles can be skipped."""
+    x0, y0, x1, y1 = window
+    return any(x0 < bx1 and bx0 < x1 and y0 < by1 and by0 < y1 for bx0, by0, bx1, by1 in bounds)
 
 
 def annotated_camera(camera: dict) -> dict:

@@ -48,6 +48,16 @@ def create_app(config: dict | None = None) -> Flask:
         sched.start()
     zone_keys = list(load_zones(ZONES_FILE))
 
+    def zone_info(zones_key: str | None) -> list[dict]:
+        """Zones of a camera for the dashboard: short id, name and measured status (ADR 0042), one row per id."""
+        cam = load_zones(ZONES_FILE).get(zones_key) if zones_key else None
+        rows: dict[str, dict] = {}
+        for z in (cam or {}).get("zones", []):
+            rows.setdefault(z["id"], {"id": z["id"], "short": z["id"].split("-")[-1], "name": z["name"],
+                                      "status": z.get("status", "comptée"),
+                                      "bias": (z.get("measured") or {}).get("bias")})
+        return sorted(rows.values(), key=lambda r: r["short"])
+
     password = app.config.get("PASSWORD", os.environ.get("FLOWVIEW_PASSWORD", ""))
 
     @app.before_request
@@ -85,7 +95,7 @@ def create_app(config: dict | None = None) -> Flask:
             shot = db.last_image(con, c["id"])
             state = "empty" if not last else "no_data" if last["status"] == "no_data" else \
                 "alert" if last["alert"] else "ok"
-            out.append(c | {"series": s, "last": last, "shot": shot, "state": state})
+            out.append(c | {"series": s, "last": last, "shot": shot, "state": state, "zinfo": zone_info(c["zones_key"])})
         order = {"alert": 0, "no_data": 1, "ok": 2, "empty": 3}
         return sorted(out, key=lambda c: (order[c["state"]], c["name"]))
 
