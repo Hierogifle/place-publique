@@ -65,3 +65,15 @@ Mesures refaites :
 - le reste est identique.
 
 Un test vérifie qu'une image de 10 × 100 000 px est traitée en moins de 2 s. Les 88 tests passent.
+
+## Correction du 17/12 : la copie est cherchée entre 15 et 55 % de la hauteur (application par l'agent)
+**Constat.** La reprise de l'historique (fiche 0058) a écarté 10 des 99 images d'Arpette comme « mal assemblées », toutes avec un score de 0,12 à 0,14, juste au-dessus du seuil de 0,12. Une image a été regardée à l'œil : celle du 15/12 à 11 h 35, en pleine résolution. Elle est propre ✅ : c'est un panorama à 360° avec le soleil, sans aucune copie. Le pic du test y est à 66 % de la hauteur : la vue d'Arpette répète ses propres lignes de crête plus bas.
+
+**Correction.** Le pic n'est plus cherché qu'entre 15 % et 55 % de la hauteur. Ce plafond ne touche pas aux mesures de cette fiche :
+- les vrais dédoublements sont à 34 % (Mont-Blanc en direct) et 36 % (MTB-40) ; MTB-40 reste écartée, avec le même score de 0,147 ✅ ;
+- la sensibilité a été mesurée sur des copies placées entre 20 et 50 % ;
+- un plafond ne peut que baisser le score d'une image propre : le maximum de 0,105 sur les images propres reste valable.
+
+L'image d'Arpette du 15/12 passe de 0,129 à 0,000 ✅. Un test vérifie qu'une copie à 36 % est écartée et qu'une répétition à 66 % ne l'est pas. Les 111 tests passent.
+
+**Limite.** Une vraie copie décalée de plus de 55 % ne serait plus vue. Aucune n'a été observée.

@@ -153,12 +153,12 @@ Avec YOLO26n (fiches 0042 et 0043) : 8,1 %, 1,13, +0,8 %, 9,4 %, 0,22.
 **Y a-t-il des hyperparamètres YOLO à régler, ou seulement le fine-tuning ?**
 
 Il y a deux familles :
-- **À l'utilisation, sans entraînement.** C'est ce qu'on a fait, et c'est là qu'était le gros gain :
-  - taille et agrandissement des tuiles ;
-  - chevauchement des tuiles ;
-  - seuil de confiance (par caméra) ;
-  - seuil de fusion des doublons (NMS) ;
-  - et, pas encore essayés : la **taille du modèle** (n, s, m, l, x) et l'augmentation au test (`augment=True`).
+- **À l'utilisation, sans entraînement.** C'est là qu'était le gros gain. Point au 17/12/2026 :
+  - ✅ taille et agrandissement des tuiles : 1 280 px contre 640 px agrandies deux fois (fiche 0041) ;
+  - ✅ seuil de confiance par caméra : grille de 0,15 à 0,70, réglé sur une moitié des images, jugé sur l'autre (fiches 0041 et 0045) ;
+  - ✅ taille du modèle : YOLO26n, s, m et RT-DETR-l comparés (fiches 0044 et 0045) ;
+  - ✅ règle plus stricte pour les petites boîtes des caméras sans réglage (fiche 0058) ;
+  - ❌ chevauchement des tuiles (fixé à 0,25), seuil de fusion des doublons (NMS, IoU fixé à 0,5) et augmentation au test (`augment=True`) : fixés, jamais mesurés.
 - **À l'entraînement, seulement avec un fine-tuning :** nombre d'époques, taux d'apprentissage, taille de lot, augmentations (mosaïque, couleurs pour l'éblouissement de la neige), couches gelées.
 
 **Recommandation :** d'abord la taille du modèle, qui ne demande aucun entraînement, puis un fine-tuning seulement s'il reste un défaut mesuré, comme les sapins.

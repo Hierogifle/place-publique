@@ -162,7 +162,7 @@ def test_livecams_are_chosen_by_key_and_an_unknown_one_is_refused(monkeypatch):
     from app.live import from_env
     monkeypatch.delenv("FLOWVIEW_VIDEO", raising=False)
     monkeypatch.delenv("FLOWVIEW_LIVECAMS", raising=False)
-    assert [c["key"] for c in from_env(scheduled=True)] == ["vagere", "arc-2000"]       # the service follows them
+    assert [c["key"] for c in from_env(scheduled=True)] == ["vagere", "arc-2000", "varet"]   # the service follows them
     assert from_env(scheduled=False) == []                                              # tests and tools do not
     monkeypatch.setenv("FLOWVIEW_LIVECAMS", "varet")
     monkeypatch.setenv("FLOWVIEW_VIDEO", "clip.mp4")
@@ -239,7 +239,7 @@ def test_a_cut_stream_is_opened_again_and_the_counts_carry_over(tmp_path, monkey
     monkeypatch.setattr(cv2, "VideoCapture", Cap)
     con = db.connect(tmp_path / "t.sqlite")
     live = Live(con, Walker(), source="rtsp://cam/1", line="0.5,0,0.5,1", key="vagere", name="Vagère")
-    live.retry_s = 0.01
+    live.retry_s, live.idle_fps = 0.01, 1000                       # a short fake stream: every frame is analysed
     live.start()
     for _ in range(200):
         if len(opened) >= 3:
@@ -431,3 +431,140 @@ def test_a_view_under_another_light_is_one_view_once_a_person_joins_them(tmp_pat
     again = ViewBook(min_corr=0.5)
     again.load(tmp_path / "b.npz")
     assert again.match(dark)["name"] == "Place" and again.match(lit)["name"] == "Place"
+
+
+def test_the_shown_video_moves_each_box_by_its_speed_to_the_frame_on_screen():
+    import numpy as np
+
+    from app.live import certainty_bgr, draw_result
+    frame = np.zeros((720, 1280, 3), np.uint8)
+    result = {"no": 10, "w": 1920, "moving": False, "line": ((960, 0), (960, 1080)),
+              "tracks": [((300, 300, 330, 390), (6.0, 0.0), 0.9)]}
+    same = draw_result(frame, result, 10)
+    later = draw_result(frame, result, 12)                     # two frames after the analysis: 12 px further right
+    k = 1280 / 1920
+    assert same[int(300 * k), int(300 * k)].any() and not later[int(300 * k), int(300 * k) - 1].any()
+    assert later[int(300 * k), int((300 + 12) * k)].any()
+    assert not same[:, int(960 * k)].any()                     # no counting line drawn over the video any more
+    assert draw_result(frame, None, 3) is frame                # no analysis yet: the frame as it is
+    _, g, r = certainty_bgr(0.9)
+    assert g > r                                               # sure: green
+    _, g, r = certainty_bgr(0.15)
+    assert r > g                                               # least sure kept: red
+
+
+def test_each_frame_shown_gets_the_analysis_made_on_it_not_a_later_one():
+    from app.live import result_for
+    results = [{"no": n} for n in (100, 102, 104, 106, 108)]   # the analysis runs ahead of the frames shown
+    assert result_for(results, 103)["no"] == 102
+    assert result_for(results, 108)["no"] == 108
+    assert result_for(results, 90)["no"] == 100                # older than every analysis kept: the oldest one
+    assert result_for([], 5) is None
+
+
+def test_a_watched_livecam_is_analysed_at_full_pace_and_the_others_slowly(monkeypatch):
+    import time
+
+    import cv2
+    import numpy as np
+
+    from app.live import Live
+
+    class Cap:                        # 25 frames a second, with time stamps, as a YouTube live gives them
+        def __init__(self, url):
+            self.n = 0
+
+        def isOpened(self):
+            return True
+
+        def get(self, prop):
+            return {cv2.CAP_PROP_FPS: 25.0, cv2.CAP_PROP_FRAME_WIDTH: 160, cv2.CAP_PROP_FRAME_HEIGHT: 90,
+                    cv2.CAP_PROP_POS_MSEC: self.n * 40.0}.get(prop, 0)
+
+        def read(self):
+            self.n += 1
+            return self.n <= 400, np.full((90, 160, 3), 100, np.uint8)
+
+        def release(self):
+            pass
+
+    class Counter:
+        n = 0
+
+        def detect(self, img, camera=None):
+            Counter.n += 1
+            return []
+
+    monkeypatch.setattr(cv2, "VideoCapture", Cap)
+    live = Live(None, Counter(), source="rtsp://cam/1", key="vagere", name="Vagère")
+    live._save = lambda: None
+    live.start()
+    time.sleep(1.2)
+    idle = Counter.n                                          # nobody watches: about IDLE_FPS a second
+    assert live.open_stream()                                 # someone opens the video
+    frames = live.frames()
+    t0, shown = time.perf_counter(), 0
+    while time.perf_counter() - t0 < 1.5:
+        next(frames)
+        shown += 1
+    busy = Counter.n - idle
+    live.stop()
+    frames.close()
+    assert idle <= 6 and busy >= 25                           # every frame it can while watched (25 a second)
+    assert shown >= 25                                        # the video plays at its own pace, not in jerks
+    assert live.viewers == 0
+
+
+def test_a_frame_between_two_analyses_gets_each_box_between_the_two():
+    from app.live import boxes_at, results_around
+    before = {"no": 10, "w": 1920, "tracks": [((100, 100, 130, 190), (1.0, 0.0), 0.5, 7),
+                                              ((500, 100, 530, 190), (2.0, 0.0), 0.8, 8)]}
+    after = {"no": 14, "w": 1920, "tracks": [((140, 100, 170, 190), (10.0, 0.0), 0.9, 7),     # 40 px in 4 frames
+                                             ((900, 100, 930, 190), (0.0, 0.0), 0.7, 9)]}     # a new number
+    assert results_around([before, after], 12) == (before, after)
+    assert results_around([before, after], 10) == (before, None)                       # its own analysis: no need
+    assert results_around([before], 12) == (before, None)                              # the next one not ready yet
+    early = dict(boxes_at(before, 11, after))
+    assert (110.0, 100.0, 140.0, 190.0) in early                  # a quarter of the way, not pushed by its old speed
+    assert any(b[0] == 502 for b in early) and not any(b[0] == 900 for b in early)   # one side only: closest half
+    late = boxes_at(before, 13, after)
+    assert any(b[0] == 130 for b, _ in late) and any(b[0] == 900 for b, _ in late)
+    assert not any(b[0] == 506 for b, _ in late)                 # lost after: not drawn on the half closest to it
+    assert abs(dict(boxes_at(before, 12, after))[(120.0, 100.0, 150.0, 190.0)] - 0.7) < 1e-9   # certainty too
+    assert boxes_at(before, 12)[0][0] == (102.0, 100.0, 132.0, 190.0)           # no analysis after: by its speed
+    old = {"no": 5, "w": 1920, "tracks": [((0, 0, 10, 10), (1.0, 1.0), 0.5)]}  # tracks without a number still draw
+    assert boxes_at(old, 7) == [((2.0, 2.0, 12.0, 12.0), 0.5)]
+
+
+def test_the_video_delay_follows_the_measured_time_of_the_analyses():
+    import time
+
+    import app.live as live_mod
+    from app.live import Live
+    live = Live(None, None, "")
+    assert live.show_lag == live_mod.SHOW_LAG_S
+    now = time.perf_counter()
+    live.lat.extend((now, n, 0.1, 0.4, True) for n in range(30))          # a frame waits 0.4 s for its next analysis
+    live._tune_lag()
+    assert abs(live.show_lag - (0.4 + live_mod.LAG_MARGIN_S)) < 1e-9       # grows at once
+    live.lat.clear()
+    live.lat.extend((now, n, 0.05, 0.08, True) for n in range(30))         # the graphics card is free again
+    live._tune_lag()
+    assert abs(live.show_lag - (0.43 - live_mod.LAG_EASE_S)) < 1e-9        # shrinks slowly: no jump in the video
+    live.lat.clear()
+    live.lat.extend((now, n, 0.1, 5.0, False) for n in range(30))          # measured while nobody watched: ignored
+    before = live.show_lag
+    live._tune_lag()
+    assert live.show_lag == before
+    live.lat.clear()
+    live.lat.extend((now, n, 1.1, 2.3, True) for n in range(live_mod.LAG_MIN_SAMPLES))   # a CPU: 1 analysis a second
+    live._tune_lag()
+    assert abs(live.show_lag - 2.33) < 1e-9                                # set from a few analyses already
+    assert live.show_buf.maxlen >= 30 * live_mod.SHOW_LAG_MAX              # and the frames fit in the buffer
+    live.lat.clear()
+    live.lat.extend((now, n, 5.0, 5.0, True) for n in range(30))
+    live._tune_lag()
+    assert live.show_lag == live_mod.SHOW_LAG_MAX                          # bounded
+    lat = live.latency()
+    assert lat["ready_ms"]["p50"] == 5000 and lat["cover_ms"]["n"] == 30 and lat["show_lag_ms"] == 3000
+    assert lat["shown_ms"]["n"] == 0 and lat["late_share"] is None

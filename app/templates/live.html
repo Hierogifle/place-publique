@@ -1,15 +1,12 @@
 {% extends "base.html" %}
 {% block title %}En direct · FlowView{% endblock %}
-{% block summary %}
-<div class="summary"><a class="btn" href="{{ url_for('home') }}">Station 3D</a><a class="btn" href="{{ url_for('dashboard') }}">Caméras</a></div>
-{% endblock %}
 {% block body %}
-<main class="grid">
+<main class="grid wide">
   <div class="col">
     <section class="card" aria-labelledby="live-title">
       <div class="hero-h">
-        <div><h1 id="live-title">En direct{% if live.configured and live.key != 'video' %} · {{ live.name }}{% endif %}</h1>
-          <p>{% if live.place %}{{ live.place }}{% if live.page %}, <a href="{{ live.page }}" rel="noopener">livecam officielle des Arcs</a>{% endif %}. {% endif %}Chaque personne est suivie d'une image à l'autre tant qu'elle reste dans le champ ; la ligne jaune compte les passages.{% if live.tour %} Cette caméra fait le tour de ses vues : les passages ne sont comptés que quand elle est immobile (ligne grise sinon) ; les personnes dans l'image, tout le temps.{% endif %}</p></div>
+        <div><a class="crumb" href="{{ url_for('dashboard') }}">← Toutes les caméras</a><h1 id="live-title">En direct{% if live.configured and live.key != 'video' %} · {{ live.name }}{% endif %}</h1>
+          <p>{% if live.place %}{{ live.place }}{% if live.page %}, <a href="{{ live.page }}" rel="noopener">livecam officielle des Arcs</a>{% endif %}. {% endif %}Chaque personne est suivie d'une image à l'autre tant qu'elle reste dans le champ ; une ligne, non dessinée, compte les passages. La couleur du cadre dit la certitude du modèle : rouge peu sûr, vert sûr.{% if live.tour %} Cette caméra fait le tour de ses vues : les passages ne sont comptés que quand elle est immobile ; les personnes dans l'image, tout le temps.{% endif %}</p></div>
       </div>
       {% if lives | length > 1 %}
       <nav class="tabs" aria-label="Caméras en direct">{% for lv in lives %}
@@ -18,14 +15,16 @@
       {% endif %}
       {% if live.configured %}
       <figure class="shot" style="margin-top:0"><div id="live-view"></div></figure>
-      <script>document.addEventListener('DOMContentLoaded', () => FlowViewer.attach(document.getElementById('live-view'), {src: {{ url_for('live_stream', key=live.key) | tojson }}, overlay: false, alt: 'Vidéo analysée en direct : personnes encadrées, trajectoires et ligne de comptage'}));</script>
+      <script>document.addEventListener('DOMContentLoaded', () => FlowViewer.attach(document.getElementById('live-view'), {src: {{ url_for('live_stream', key=live.key) | tojson }}, overlay: false, alt: 'Vidéo analysée en direct : personnes encadrées, couleur selon la certitude du modèle'}));</script>
       <div class="facts">
         <div class="fig"><small>Dans l'image</small><div class="big" id="people">{{ state.people }}</div></div>
         <div class="fig"><small>Passages {{ live.directions[0] }}</small><div class="mid" id="fwd">{{ state.forward }}</div></div>
         <div class="fig"><small>Passages {{ live.directions[1] }}</small><div class="mid" id="bwd">{{ state.backward }}</div></div>
+        <div class="fig" id="others-fig"{% if not state.classes %} hidden{% endif %}><small>Aussi dans l'image (pointillés)</small><div class="mid" id="others">{% for k, n in (state.classes or {}).items() %}{{ n }} {{ k }}{{ ', ' if not loop.last }}{% endfor %}</div></div>
         {% if live.tour %}<div class="fig"><small>Sur tout le tour, chaque vue une fois</small><div class="mid" id="present">{{ '—' if state.present is none else state.present }}</div></div>{% endif %}
       </div>
       <p class="dayline" style="padding:0 var(--space-5) var(--space-5)"><span id="pace">{% if state.analysed_per_s %}{{ '%.1f' | format(state.analysed_per_s) | replace('.', ',') }} images analysées par seconde{% else %}Démarrage du modèle…{% endif %}</span>
+        <span aria-hidden="true"> · </span><span id="lag" title="La vidéo attend que l'analyse des images qui l'entourent soit prête : chaque cadre tombe sur l'image qu'il décrit. Ce retard suit le temps d'analyse mesuré.">vidéo montrée avec {{ '%.2f' | format(state.latency.show_lag_ms / 1000) | replace('.', ',') }} s de retard, le temps de l'analyse</span>
         {% if live.tour %}<span aria-hidden="true"> · </span><span id="motion">{{ 'Caméra en mouvement : passages en pause' if state.moving else 'Caméra immobile : passages comptés' }}</span>{% endif %}
         <span id="err" class="err">{{ state.error or '' }}</span></p>
       {% else %}
@@ -66,6 +65,10 @@ async function tick() {
     document.getElementById('fwd').textContent = r.forward;
     document.getElementById('bwd').textContent = r.backward;
     document.getElementById('pace').textContent = r.analysed_per_s ? `${r.analysed_per_s.toLocaleString('fr-FR', {maximumFractionDigits: 1})} images analysées par seconde` : 'Démarrage du modèle…';
+    if (r.latency) document.getElementById('lag').textContent = `vidéo montrée avec ${(r.latency.show_lag_ms / 1000).toLocaleString('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2})} s de retard, le temps de l'analyse`;
+    const kinds = Object.entries(r.classes || {});
+    document.getElementById('others-fig').hidden = !kinds.length;
+    document.getElementById('others').textContent = kinds.map(([k, n]) => `${n} ${k}`).join(', ');
     document.getElementById('err').textContent = r.error || '';
     const motion = document.getElementById('motion');
     if (motion) motion.textContent = r.moving ? 'Caméra en mouvement : passages en pause' : `Caméra immobile${r.view ? ' sur ' + (r.view.name || 'la vue ' + r.view.id) : ''} : passages comptés`;

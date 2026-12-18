@@ -3,6 +3,8 @@
 # The service has no account system: publish the port on 127.0.0.1 only (docker run -p 127.0.0.1:5000:5000),
 # as docker-compose.yml does, or set FLOWVIEW_PASSWORD before exposing it on a network.
 FROM python:3.12-slim
+# Links the image published on ghcr.io to this repository (and its Actions access).
+LABEL org.opencontainers.image.source="https://github.com/Hierogifle/place-publique"
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
     FLOWVIEW_HOST=0.0.0.0 FLOWVIEW_PORT=5000 FLOWVIEW_DATA=/data YOLO_CONFIG_DIR=/tmp/ultralytics

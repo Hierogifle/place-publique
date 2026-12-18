@@ -25,7 +25,7 @@ from zoneinfo import ZoneInfo
 from PIL import Image
 
 from app import db
-from app.inference import annotate, box_list, count, threshold
+from app.inference import annotate, box_list, count, counted, threshold
 from flowview.integrity import is_doubled
 
 USER_AGENT = "FlowView-school-project/0.1 (Place Publique)"
@@ -98,9 +98,10 @@ def _get(url: str, allow_local: bool) -> tuple[bytes, str | None]:
         conn.close()
 
 
-# Alert rule (proposed by the agent, ADR 0038): above the usual level for this hour of the day.
-ALERT_RATIO = 1.5          # at least 50 % above the normal
-ALERT_MIN_GAP = 5          # and at least 5 people more, so that 2 instead of 1 never raises an alert
+# Alert rule (Romuald, ADR 0058): more than 2 standard deviations away from the expected level for this time of day,
+# above ("trop de monde") or below ("il n'y a personne"). ADR 0038 used 1.5 x the median before.
+ALERT_SD = 2               # how many standard deviations away
+ALERT_MIN_GAP = 5          # and at least 5 people away, so that 2 instead of 0 never raises an alert
 NORMAL_MIN_POINTS = 3      # a normal needs at least 3 earlier measures at the same hour (normal_of)
 NORMAL_MIN_DAYS = 3        # the usual level needs at least 3 earlier days of the same kind (usual)
 NORMAL_WINDOW_MIN = 30     # measures within 30 min of the same time of day count, weighted by closeness
@@ -146,6 +147,10 @@ def fetch(url: str, retries: int = RETRIES, wait_s: float = RETRY_WAIT_S,
 
 
 REJECTED = "Image mal assemblée"     # start of the error of a received but rejected image (ADR 0052)
+# Cameras whose image is shown but never run through the detector: Vanoise Express films the valley from far away, no
+# one can be seen on it (Romuald, 18/12/2026). Stored as no_data with this text: no count, never a false zero.
+NOT_COUNTED = {"Vanoise Express"}
+NOT_COUNTED_TEXT = "Caméra non comptée : elle filme la vallée de loin, personne n'y est visible"
 
 
 def measure(con, detector, cam: dict, media_dir: Path, retries: int = RETRIES, wait_s: float = RETRY_WAIT_S,
@@ -168,6 +173,12 @@ def measure(con, detector, cam: dict, media_dir: Path, retries: int = RETRIES, w
         return {"id": mid, "status": "no_data", "error": str(e)}
     media_dir.mkdir(parents=True, exist_ok=True)
     name = f"cam{cam['id']}_{fetched.replace(':', '').replace('+', '_')}.jpg"
+    if cam["name"] in NOT_COUNTED:      # shown as it is, no detection run on it
+        img.convert("RGB").save(media_dir / name, quality=85)
+        mid = db.add_measure(con, cam["id"], "no_data", error=NOT_COUNTED_TEXT, image=name, captured_utc=captured,
+                             attempts=attempts, fetched_utc=fetched, image_sha=sha)
+        purge_images(con, media_dir)
+        return {"id": mid, "status": "no_data", "error": NOT_COUNTED_TEXT, "image": name}
     doubled, score, shift = is_doubled(img)
     if doubled:   # a badly stitched view: its count would mean nothing (ADR 0052); the image stays 24 h, as proof
         img.convert("RGB").save(media_dir / name, quality=85)
@@ -178,7 +189,8 @@ def measure(con, detector, cam: dict, media_dir: Path, retries: int = RETRIES, w
         return {"id": mid, "status": "no_data", "error": error, "image": name}
     when = datetime.fromisoformat(captured or fetched)
     when = (when if when.tzinfo else when.replace(tzinfo=UTC)).astimezone(LOCAL_TZ)
-    res = count(img, detector, cam["classes"], cam["zones_key"], threshold(cam["zones_key"], when))
+    classes = list(dict.fromkeys([*cam["classes"], *counted()]))     # a new model's classes count everywhere
+    res = count(img, detector, classes, cam["zones_key"], threshold(cam["zones_key"], when))
     annotate(img, res.boxes, frames=False).save(media_dir / name, quality=85)   # the page draws the boxes over it
     mid = db.add_measure(con, cam["id"], "ok", total=res.total, counts=res.counts, zones=res.zones, image=name,
                          captured_utc=captured, attempts=attempts, fetched_utc=fetched, image_sha=sha,
@@ -318,44 +330,46 @@ def weighted_quantiles(values: list[float], weights: list[float], qs: tuple[floa
 
 def usual(days: dict[date, tuple[list[int], list[int]]], minute: int, window: int = NORMAL_WINDOW_MIN,
           min_days: int = NORMAL_MIN_DAYS) -> dict | None:
-    """The usual level at a time of day, from earlier days: {normal, low, high, days} or None.
+    """The expected level at a time of day, from earlier days: {normal, sd, low, high, days} or None.
 
     days maps a date to its measures (minutes since local midnight, sorted, and the matching totals). Measures within
-    `window` minutes count with a tricube weight (1 - (gap/window)^3)^3: a local smoothing, so the normal does not
-    jump from one hour to the next. Each day weighs the same whatever its number of measures. normal is the weighted
-    median, low and high the 10th and 90th percentiles: 8 days out of 10 stay inside the band."""
-    values, weights = [], []
+    `window` minutes count with a tricube weight (1 - (gap/window)^3)^3: a local smoothing, so the expected level does
+    not jump from one hour to the next. Each day weighs the same whatever its number of measures. normal is the
+    weighted mean, sd the standard deviation between days (never under the counting noise sqrt(mean), nor under 1);
+    low and high are mean -/+ ALERT_SD standard deviations, the band outside which an alert is raised (ADR 0058)."""
+    per_day = []
     for mins, totals in days.values():
         picks = [(totals[i], abs(mins[i] - minute))
                  for i in range(bisect_left(mins, minute - window), bisect_right(mins, minute + window))]
         if not picks:
             continue
-        for v, gap in picks:
-            values.append(v)
-            weights.append((1 - (gap / (window + 1)) ** 3) ** 3 / len(picks))
-    n_days = sum(1 for mins, _ in days.values()
-                 if bisect_right(mins, minute + window) > bisect_left(mins, minute - window))
-    if n_days < min_days:
+        w = [(1 - (gap / (window + 1)) ** 3) ** 3 for _, gap in picks]
+        per_day.append(sum(v * wi for (v, _), wi in zip(picks, w, strict=True)) / sum(w))   # the day's level then
+    n = len(per_day)
+    if n < min_days:
         return None
-    low, mid, high = weighted_quantiles(values, weights, (0.1, 0.5, 0.9))
-    return {"normal": mid, "low": low, "high": high, "days": n_days}
+    mean = sum(per_day) / n
+    sd = (sum((v - mean) ** 2 for v in per_day) / (n - 1)) ** 0.5
+    sd = max(sd, mean ** 0.5, 1.0)
+    return {"normal": mean, "sd": sd, "low": max(0.0, mean - ALERT_SD * sd), "high": mean + ALERT_SD * sd, "days": n}
 
 
-def is_alert(total: int | None, normal: float | None) -> bool:
-    if total is None or normal is None:
+def is_alert(total: int | None, normal: float | None, sd: float | None) -> bool:
+    """Too many people: more than ALERT_SD standard deviations above the expected level, and at least ALERT_MIN_GAP
+    people more."""
+    if total is None or normal is None or sd is None:
         return False
-    return total >= ALERT_RATIO * normal and total - normal >= ALERT_MIN_GAP
+    return total > normal + ALERT_SD * sd and total - normal >= ALERT_MIN_GAP
 
 
-def is_below(total: int | None, normal: float | None) -> bool:
-    """Fewer people than usual, by the same margins as an alert the other way: at most 2/3 of the normal and at least
-    5 people fewer (a lift that empties while it usually queues)."""
-    if total is None or normal is None:
+def is_below(total: int | None, normal: float | None, sd: float | None) -> bool:
+    """Too few people (a lift that empties while it usually queues): the same rule, below."""
+    if total is None or normal is None or sd is None:
         return False
-    return total * ALERT_RATIO <= normal and normal - total >= ALERT_MIN_GAP
+    return total < normal - ALERT_SD * sd and normal - total >= ALERT_MIN_GAP
 
 
-def forecast(con, cam_id: int, day: date, start_min: int = 8 * 60, end_min: int = 18 * 60, step: int = 15,
+def forecast(con, cam_id: int, day: date, start_min: int = 8 * 60, end_min: int = 20 * 60, step: int = 15,
              history: int = HISTORY_ROWS) -> list[dict]:
     """What a day should look like, slot by slot: the usual level of earlier days of the same kind (every kind while
     fewer than 3 are known), as in series. [{m, normal, low, high, days, basis}], None where nothing is known."""
@@ -377,7 +391,7 @@ def forecast(con, cam_id: int, day: date, start_min: int = 8 * 60, end_min: int 
         u, basis = usual(same, minute), kind
         if u is None:
             u, basis = usual(every, minute), "tous"
-        out.append({"m": minute, "normal": u and u["normal"], "low": u and u["low"], "high": u and u["high"],
+        out.append({"m": minute, "normal": u and u["normal"], "sd": u and u["sd"], "low": u and u["low"], "high": u and u["high"],
                     "days": u["days"] if u else 0, "basis": basis if u else None})
     return out
 
@@ -416,11 +430,13 @@ def series(con, cam_id: int, limit: int = 500, history: int = HISTORY_ROWS) -> l
             continue
         n = u["normal"] if u else None
         out.append({"id": m["id"], "t": m["fetched_utc"], "captured": m["captured_utc"], "status": m["status"],
-                    "total": m["total"], "normal": n, "low": u["low"] if u else None, "high": u["high"] if u else None,
+                    "total": m["total"], "normal": n, "sd": u["sd"] if u else None,
+                    "low": u["low"] if u else None, "high": u["high"] if u else None,
                     "days": u["days"] if u else 0, "basis": basis, "kind": kind,
                     "holiday": public_holidays(t.year).get(d), "school_zones": (off := school_holidays(d)),
                     "off": who_is_off(off),
-                    "alert": is_alert(m["total"], n), "below": is_below(m["total"], n), "image": m["image"],
+                    "alert": is_alert(m["total"], n, u and u["sd"]), "below": is_below(m["total"], n, u and u["sd"]),
+                    "image": m["image"],
                     "zones": m["zones"], "counts": m["counts"], "error": m["error"], "boxes": m.get("boxes")})
     return out
 

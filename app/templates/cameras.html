@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Caméras · FlowView{% endblock %}
+{% block body %}
+{# Every camera of the station, to choose one (ADR 0057): livecams (video) first, then webcams (a photo every 5 min). #}
+{% set lives = data.sites | selectattr('kind', 'equalto', 'live') | list %}
+{% set cams = data.sites | selectattr('kind', 'equalto', 'cam') | list %}
+{% set words = {'alert': 'Au-dessus de la normale', 'below': 'En dessous de la normale', 'ok': 'Dans la normale', 'nd': 'Pas de donnée', 'live': 'En direct'} %}
+<main class="picker">
+  <div class="picker-h">
+    <div><h1>Les caméras des Arcs</h1>
+      <p>{{ lives | length }} livecam{{ 's' if lives | length > 1 }} filmée{{ 's' if lives | length > 1 }} en continu et {{ cams | length }} webcam{{ 's' if cams | length > 1 }} photo. Choisissez-en une pour voir son image, ses chiffres et sa journée.</p></div>
+    <div class="filters" role="group" aria-label="Afficher">
+      <button type="button" data-f="all" aria-pressed="true">Toutes<small>{{ data.sites | length }}</small></button>
+      <button type="button" data-f="live" aria-pressed="false">Livecams<small>{{ lives | length }}</small></button>
+      <button type="button" data-f="cam" aria-pressed="false">Webcams<small>{{ cams | length }}</small></button>
+      <button type="button" data-f="watch" aria-pressed="false">À surveiller<small>{{ data.sites | selectattr('state', 'in', ['alert', 'below', 'nd']) | list | length }}</small></button>
+    </div>
+  </div>
+
+  {% if lives %}
+  <h2 data-group="live">Livecams <small>vidéo en direct, personnes suivies image par image</small></h2>
+  <div class="cams" data-group="live">
+    {% for s in lives %}
+    <a class="cam {{ s.state }}" data-kind="live" data-state="{{ s.state }}" href="{{ url_for('live_page', key=s.key) }}">
+      <div class="im" data-still="{{ url_for('live_still', key=s.key) }}" style="background-image:url('{{ url_for('live_still', key=s.key) }}')">
+        <span class="kind live">DIRECT</span>
+        {% if s.state == 'nd' %}<span class="none">{{ s.error or "Le direct ne tourne pas." }}</span>{% endif %}
+      </div>
+      <div class="body">
+        <span class="nm">{{ s.name }}</span>
+        <span class="n" data-n>{% if s.state == 'nd' %}—{% elif s.tour and s.present is not none %}{{ s.present }}{% else %}{{ s.total }}{% endif %}</span>
+        <span class="where">{{ s.where }}</span>
+        <span class="where" style="text-align:right">{{ 'sur le tour' if s.tour else "dans l'image" }}</span>
+        <span class="sub"><span class="st">{{ words[s.state] }}</span><span data-sub>{% if s.state != 'nd' %}{{ s.total }} dans l'image en ce moment · caméra {{ 'qui tourne' if s.moving else 'immobile' }}{% endif %}</span></span>
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <h2 data-group="cam">Webcams <small>une photo toutes les 5 minutes, comptée à son arrivée</small></h2>
+  <div class="cams" data-group="cam">
+    {% for s in cams %}
+    <a class="cam {{ s.state }}" data-kind="cam" data-state="{{ s.state }}" href="{{ url_for('dashboard', cam=s.cam_id) }}">
+      <div class="im wide"{% if s.image %} style="background-image:url('{{ url_for('media_file', name=s.image) }}')"{% endif %}>
+        <span class="kind">WEBCAM</span>
+        {% if not s.image %}<span class="none">Pas encore d'image analysée.</span>{% endif %}
+      </div>
+      <div class="body">
+        <span class="nm">{{ s.name }}</span>
+        <span class="n">{% if s.state == 'nd' or s.total is none %}?{% else %}{{ s.total }}{% endif %}</span>
+        <span class="where">{{ s.where }}</span>
+        <span class="where" style="text-align:right">{{ 'dans les zones' if s.zones_key else "dans l'image" }}</span>
+        <span class="sub"><span class="st">{{ 'Normale à venir' if s.state == 'ok' and s.normal is none else words[s.state] }}</span>
+          <span>{% if s.state == 'nd' and s.error %}{{ s.error.split(' :')[0] }}{% elif s.normal is not none %}attendu {{ s.normal | round | int }}{% endif %}{% if s.t %} · mesure de {{ s.t | local }}{% endif %}</span></span>
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+</main>
+<script>
+// filters: all, livecams, webcams, the ones to watch (above, below, no data)
+const buttons = document.querySelectorAll('.filters button');
+buttons.forEach(b => b.addEventListener('click', () => {
+  buttons.forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  const f = b.dataset.f;
+  document.querySelectorAll('.cam').forEach(c => {
+    c.hidden = !(f === 'all' || f === c.dataset.kind || (f === 'watch' && ['alert', 'below', 'nd'].includes(c.dataset.state)));
+  });
+  document.querySelectorAll('[data-group]').forEach(g => {
+    g.hidden = ![...document.querySelectorAll(`.cams[data-group="${g.dataset.group}"] .cam`)].some(c => !c.hidden);
+  });
+}));
+// livecams: a fresh still every 3 s
+setInterval(() => document.querySelectorAll('[data-still]').forEach(el => {
+  const img = new Image(), url = el.dataset.still + '?t=' + Date.now();
+  img.onload = () => { el.style.backgroundImage = `url('${url}')`; };
+  img.src = url;
+}), 3000);
+</script>
+{% endblock %}
