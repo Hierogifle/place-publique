@@ -2,7 +2,7 @@
 
 *Compte rendu illustré et référencé des 8 questions du sujet. Chaque question a **un auteur qui la rédige et la défend** à la soutenance. Le sujet exige **au moins 2 questions par membre de l'équipe** : l'auteur de chaque question est à fixer au moment de la rédiger.*
 
-> **État : version 1 (brouillon de travail du 17/11/2026).** Les chiffres marqués ✅ ont été relus dans la source primaire citée, à la date indiquée ; ceux marqués 🔎 restent à vérifier. Les cases « *à remplir* » attendent nos propres mesures (notebook du palier 1, CI, etc.). Avant la soutenance, chaque auteur **relit les sources, reformule avec ses mots** et doit pouvoir défendre chaque ligne.
+> **État : version 2 (16/12/2026).** Mise à jour par l'agent avec nos mesures et les décisions prises depuis la v1 (Q2, Q4, Q5, Q6, Q7, Q8) ; chaque passage modifié porte la mention « v2 ». **Reste à faire par l'équipe : fixer l'auteur de chaque question**, relire et reformuler. *(Version 1 : brouillon du 17/11/2026.)* Les chiffres marqués ✅ ont été relus dans la source primaire citée, à la date indiquée ; ceux marqués 🔎 restent à vérifier. Les cases « *à remplir* » attendent nos propres mesures (notebook du palier 1, CI, etc.). Avant la soutenance, chaque auteur **relit les sources, reformule avec ses mots** et doit pouvoir défendre chaque ligne.
 
 **Règles de rédaction**
 - Un **tableau comparatif** vaut mieux qu'un long paragraphe.
@@ -14,12 +14,12 @@
 | Q | Thème | Auteur | Palier | État |
 |---|---|---|---|---|
 | [Q1](#q1) | Modèles de détection : vitesse, précision, ressources | à fixer | 1 | v1 rédigée |
-| [Q2](#q2) | Évaluer un détecteur sur caméras fixes ; mAP ≠ comptage | à fixer | 1 | v1 rédigée, chiffres à mesurer |
+| [Q2](#q2) | Évaluer un détecteur sur caméras fixes ; mAP ≠ comptage | à fixer | 1 | v2 : nos chiffres ajoutés |
 | [Q3](#q3) | Datasets, annotation, augmentation, adaptation de domaine | à fixer | 1 | v1 rédigée, licences Roboflow à vérifier |
-| [Q4](#q4) | Architectures flux → inférence → base → front | à fixer | 2 | v1 rédigée, schéma à dessiner |
-| [Q5](#q5) | MLOps : MLflow, CI/CD, versioning, tests | à fixer | 3 | v1 rédigée, à compléter au fil du projet |
+| [Q4](#q4) | Architectures flux → inférence → base → front | à fixer | 2 | v2 : schéma de ce qui tourne |
+| [Q5](#q5) | MLOps : MLflow, CI/CD, versioning, tests | à fixer | 3 | v2 : ce qui est fait |
 | [Q6](#q6) | Dérive de données et de concept, ré-entraînement | à fixer | 3 | v1 rédigée, seuils à calibrer |
-| [Q7](#q7) | RGPD et AI Act appliqués au comptage vidéo | à fixer | 3 | v1 rédigée, **un point ouvert** |
+| [Q7](#q7) | RGPD et AI Act appliqués au comptage vidéo | à fixer | 3 | v2 : point ouvert tranché (fiche 0046) |
 | [Q8](#q8) | Enjeux éthiques du comptage dans l'espace public | à fixer | 3 | v1 rédigée |
 
 ---
@@ -69,7 +69,7 @@
 
 <a id="q2"></a>
 ## Q2 · Évaluer rigoureusement un détecteur sur caméras fixes
-*Auteur : · Dernière mise à jour : 2026-11-17*
+*Auteur : · Dernière mise à jour : 2026-12-16 (v2, agent)*
 
 > Comment évaluer rigoureusement un modèle de détection sur des caméras fixes (mAP, précision/rappel par classe, IoU, analyse d'erreurs), et pourquoi un bon mAP ne garantit-il pas un bon comptage ?
 
@@ -87,7 +87,17 @@
 
 **Exemple (illustratif, construit pour l'explication, pas mesuré)** : une image contient 10 skieurs. Le modèle en trouve 8 et ajoute 2 fausses détections (un panneau, une ombre). Compte affiché : **10, exact**. Pourtant précision = 0,8 et rappel = 0,8. Sur l'image suivante, 25 skieurs serrés dans une file : les boîtes se recouvrent, la suppression des doublons en fusionne, le modèle en compte 17. Erreur de −8, **précisément là où une alerte devrait partir**. La moyenne des deux images (MAE = 4) masque ce biais.
 
-**Exemple chiffré tiré de notre jeu de référence :** *à remplir* (lien vers `notebooks/01_baseline.ipynb` : MAE, biais par classe et par tranche de densité, 10 pires images commentées).
+**Exemple chiffré tiré de notre jeu de référence (v2, mesuré, moitié test, `notebooks/03_comparaison_modeles.ipynb`, fiche 0044) :**
+
+| Modèle (tuiles 640 agrandies ×2) | AP50-95 | Erreur relative médiane (S1) | Erreur absolue, scènes de moins de 5 personnes (S2) |
+|---|---:|---:|---:|
+| YOLO26n | 0,58 | 8,1 % | 1,13 |
+| **RT-DETR-l** | **0,60** | **15,6 %** | **1,80** |
+| YOLO26s (en service) | 0,70 | 6,2 % | 0,67 |
+
+**RT-DETR-l a un meilleur AP que YOLO26n, mais compte presque deux fois plus mal.** C'est la thèse de cette question, mesurée sur nos propres images. Deux autres leçons de nos mesures :
+- **la taille domine l'erreur :** YOLO26n en tuiles de 1 280 px ne retrouvait que 11 % des personnes de moins de 10 px de haut, et 97 % au-delà de 80 px (corrélation erreur / taille : −0,49). Sur l'image entière, l'erreur médiane était de 80 % ; en tuiles de 640 px agrandies deux fois, elle tombe à 8 % (fiches 0041 et 0044) ;
+- **la moyenne cache les zones :** avec YOLO26s, l'erreur est de 7 à 14 % sur six zones, mais A2 sous-compte de 27 % et G3 surcompte de 212 %. D'où un statut par zone affiché à l'exploitant : comptée, tendance ou retirée (fiche 0042).
 
 **Méthode retenue pour le palier 1**
 1. Jeu de référence **figé** (≥ 100 images, plusieurs caméras, matin / midi / soir, beau temps / neige / brouillard), jamais modifié après coup.
@@ -96,7 +106,7 @@
 4. Tableau MAE / biais global, par caméra, par tranche de densité ; analyse des 10 pires images (oubli dans la foule ? petite taille ? contre-jour ? fausse détection ?).
 5. **Seuil d'acceptabilité justifié par l'usage**, par exemple : « l'erreur doit rester inférieure à l'écart entre deux niveaux d'affluence affichés », à fixer une fois les niveaux définis 🔎.
 
-**Ce qu'on en retient pour FlowView :** on choisit le modèle et le seuil sur la **MAE et le biais du comptage**, pas sur le mAP ; on affiche à l'exploitant une **fourchette honnête** (le « chiffre honnête » de la DA) plutôt qu'un nombre faussement précis.
+**Ce qu'on en retient pour FlowView :** on choisit le modèle et le seuil sur la **MAE et le biais du comptage**, pas sur le mAP (v2 : c'est ce qui a fait choisir YOLO26s et écarter RT-DETR-l) ; on affiche à l'exploitant une **fourchette honnête** (le « chiffre honnête » de la DA) plutôt qu'un nombre faussement précis.
 
 **Sources** (consultées le 2026-11-17) :
 - COCO, définition des métriques de détection : <https://cocodataset.org/#detection-eval>
@@ -149,26 +159,26 @@
 
 <a id="q4"></a>
 ## Q4 · Relier flux vidéo, inférence, base temporelle et front
-*Auteur : · Dernière mise à jour : 2026-11-17*
+*Auteur : · Dernière mise à jour : 2026-12-16 (v2, agent)*
 
 > Quelles architectures relient flux vidéo, service d'inférence, base temporelle et frontend (batch périodique ou quasi temps réel, microservices, file de messages), et avec quels effets sur la scalabilité et la tolérance aux pannes ?
 
 **Réponse courte.** Le bon choix dépend de **ce qu'on veut mesurer**. L'**occupation** (combien de personnes à un instant) évolue à l'échelle de quelques minutes : un **batch périodique** (une capture par caméra toutes les N secondes ou minutes, analysée puis rangée en base) suffit, et reste simple, robuste et peu coûteux. C'est ce que demande le sujet. Le **flux** (combien de personnes passent par minute, à quel débit se vide une file) exige de **suivre les personnes d'une image à l'autre** : il faut alors une analyse **quasi temps réel** du flux vidéo, qui coûte un GPU par poignée de caméras. Les **microservices avec file de messages** (Kafka, RabbitMQ) découplent capture, inférence et stockage, et passent à l'échelle de centaines de caméras, au prix d'une complexité qu'un projet de 15 jours ne peut pas justifier. **FlowView fait les deux, dans l'ordre** (fiche [0019](docs/decisions/0019-socle-periodique-puis-temps-reel.md)) : le socle périodique, puis un mode direct avec suivi sur les caméras choisies.
 
-**Schéma de notre architecture** *(à dessiner pour `architecture.md`)* :
+**Schéma de ce qui tourne (v2, détaillé dans `architecture.md`)** :
 
 ```
-Webcam publique ──(toutes les N min, APScheduler)──▶ capture
-      capture ──▶ détection YOLO (CPU) ──▶ comptage + image floutée
-                                   │                  │
-                                   ▼                  ▼
-                     SQLite : comptes agrégés   dernière image floutée
-                     (horodatés, par caméra)    (écrasée à chaque cycle)
+Webcam de la station ──(toutes les 5 min, APScheduler, 3 essais)──▶ image en mémoire
+      image ──▶ YOLO26s par tuiles (CPU) ──▶ comptage par zone, seuil par caméra
+                                   │                     │
+                                   ▼                     ▼
+                     SQLite (WAL) : comptes       image annotée 2 400 px, sans flou
+                     horodatés, par caméra        gardée 24 h puis effacée (fiche 0046)
                                    │
                                    ▼
-                     Flask (+ gunicorn en production) ──▶ écran FlowView
+                     Flask servi par waitress ──▶ tableau de bord FlowView
 ```
-L'image brute n'est **jamais écrite sur disque** : seuls le compte et une image floutée (la dernière) sortent du traitement.
+L'image en pleine résolution n'est **jamais écrite sur disque**. Mesuré : un cycle des 3 caméras prend 142 s sur 8 threads, pour un budget de 300 s (`notes_cpu.md`). En production, l'inférence tourne dans un boîtier par station (edge, validé par Romuald, fiche 0047).
 
 Mode direct (extension, après les paliers) :
 ```
@@ -194,7 +204,7 @@ Flux vidéo (RTSP / HLS autorisé, ou vidéo en rejeu) ──▶ lecture OpenCV
 
 - Mode direct : un **processus séparé par flux** (ou un seul processus qui regroupe les images de plusieurs caméras en lots sur le GPU 🔎), qui écrit des agrégats par minute dans la même base. L'affichage en direct passe par un flux MJPEG servi par Flask (méthode citée par le sujet, PyImageSearch) ou par WebSocket 🔎.
 
-**Ce qu'on en retient pour FlowView :** socle en batch périodique, SQLite en WAL, Flask derrière gunicorn dans Docker. Le mode direct vient ensuite et réutilise le même détecteur et la même base. La file de messages est décrite dans `architecture.md` comme **chemin de passage à l'échelle**, pas construite.
+**Ce qu'on en retient pour FlowView :** socle en batch périodique, SQLite en WAL, Flask dans Docker (v2 : servi par waitress, qui tourne aussi sous Windows ; gunicorn derrière Nginx prévu en production, `architecture.md` § 3). Le mode direct vient ensuite et réutilise le même détecteur et la même base. La file de messages est décrite dans `architecture.md` comme **chemin de passage à l'échelle**, pas construite.
 
 **Sources** (consultées le 2026-11-17) :
 - Flask, *Deploying to Production* : <https://flask.palletsprojects.com/en/stable/deploying/>
@@ -210,7 +220,7 @@ Flux vidéo (RTSP / HLS autorisé, ou vidéo en rejeu) ──▶ lecture OpenCV
 
 <a id="q5"></a>
 ## Q5 · MLOps : un cycle de vie maîtrisé du modèle
-*Auteur : · Dernière mise à jour : 2026-11-17*
+*Auteur : · Dernière mise à jour : 2026-12-16 (v2, agent)*
 
 > Quels outils et pratiques MLOps (MLflow, CI/CD, versioning de modèles, tests) assurent un cycle de vie maîtrisé du modèle, de l'expérimentation au déploiement reproductible ?
 
@@ -218,10 +228,10 @@ Flux vidéo (RTSP / HLS autorisé, ou vidéo en rejeu) ──▶ lecture OpenCV
 
 | Étape | Outil | Ce qu'on a vraiment fait dans le projet (lien) |
 |---|---|---|
-| Suivi d'expériences | MLflow (paramètres, métriques MAE / biais, artefacts) | *à faire au palier 1* : un run par modèle × résolution × seuil |
-| Versioning du modèle | Registre de modèles MLflow ; poids jamais dans Git (`*.pt` dans `.gitignore` ✅) | *à faire* : modèle « en production » = une version du registre, avec son hash |
-| Versioning des données | Manifeste du jeu de référence (liste des fichiers + empreinte SHA-256) | *à faire* : prouve que le jeu figé n'a pas bougé |
-| Tests | pytest | *à faire* : comptage, calcul des erreurs, routes Flask, **test de non-régression** (MAE sur 5 images de référence sous un plafond) |
+| Suivi d'expériences | MLflow (paramètres, métriques MAE / biais, artefacts) | ✅ v2 : 7 configurations comparées dans MLflow (notebook 03, fiche 0044) |
+| Versioning du modèle | Registre de modèles MLflow ; poids jamais dans Git (`*.pt` dans `.gitignore` ✅) | v2 : pas encore de registre ; le modèle en service est fixé dans `configs/detector.json` et l'image Docker (fiche 0045) |
+| Versioning des données | Manifeste du jeu de référence (liste des fichiers + empreinte SHA-256) | ✅ v2 : `data/reference/manifest.csv`, empreintes SHA-256 (`flowview/reference/manifest.py`) |
+| Tests | pytest | ✅ v2 : 67 tests (comptage, zones, statistiques, routes, effacement des images). Le test de non-régression tourne en local (`python -m flowview.compare`) : les images ne sont pas dans Git |
 | CI | GitHub Actions : ruff + pytest, puis construction de l'image Docker | ✅ en place (`.github/workflows/ci.yml`) |
 | CD | Image publiée sur ghcr.io à chaque push sur `main` | ✅ en place (`.github/workflows/cd.yml`) ; déploiement par `docker compose pull && docker compose up -d` |
 
@@ -241,7 +251,7 @@ Flux vidéo (RTSP / HLS autorisé, ou vidéo en rejeu) ──▶ lecture OpenCV
 
 <a id="q6"></a>
 ## Q6 · Détecter la dérive et déclencher un ré-entraînement
-*Auteur : · Dernière mise à jour : 2026-11-17*
+*Auteur : · Dernière mise à jour : 2026-12-16 (v2, agent)*
 
 > Quels signaux détectent la dérive de données ou de concept dans un système de comptage, et comment déclencher un ré-entraînement pertinent ?
 
@@ -253,7 +263,7 @@ Flux vidéo (RTSP / HLS autorisé, ou vidéo en rejeu) ──▶ lecture OpenCV
 | Taux de détection par heure vs historique | Compte moyen par créneau horaire, comparé au même créneau des semaines passées | Écart de plus de 3 écarts-types, hors événement connu | Panne silencieuse ou vrai changement d'affluence (à distinguer) |
 | Part de « pas de donnée » | Cycles sans image exploitable / cycles prévus | Plus de 10 % sur une journée | Problème de capture, pas de modèle ; ne pas ré-entraîner |
 | Statistiques de l'image | Luminosité moyenne, netteté (variance du laplacien), histogramme | Rupture brutale sur une caméra | Caméra déplacée, objectif couvert de neige |
-| Retour utilisateur | Bouton « ce chiffre me paraît faux » sur l'écran ; image floutée jointe | Plus de N signalements par semaine sur une caméra | Le signal le plus direct, à ne pas négliger |
+| Retour utilisateur | Bouton « ce chiffre me paraît faux » sur l'écran ; image de la mesure jointe (gardée 24 h, v2) | Plus de N signalements par semaine sur une caméra | Le signal le plus direct, à ne pas négliger |
 | **Erreur mesurée** | MAE sur un échantillon ré-annoté (20 images / caméra / mois) | Au-dessus du seuil d'acceptabilité du palier 1 | **Seul déclencheur de ré-entraînement** |
 
 **Déclencheurs de ré-entraînement :**
@@ -273,7 +283,7 @@ Flux vidéo (RTSP / HLS autorisé, ou vidéo en rejeu) ──▶ lecture OpenCV
 
 <a id="q7"></a>
 ## Q7 · RGPD et AI Act appliqués au comptage par vidéo
-*Auteur : · Dernière mise à jour : 2026-11-17*
+*Auteur : · Dernière mise à jour : 2026-12-16 (v2, agent)*
 
 > Comment le RGPD et l'AI Act qualifient-ils un système de comptage par vidéo, quelles obligations en découlent (base légale, AIPD, transparence) et quelles pratiques techniques (agrégation, absence de stockage vidéo) aident à rester conforme ?
 
@@ -282,7 +292,7 @@ Flux vidéo (RTSP / HLS autorisé, ou vidéo en rejeu) ──▶ lecture OpenCV
 | Texte (date) | Ce qu'il dit pour un comptage agrégé | Obligation pour nous |
 |---|---|---|
 | RGPD, art. 4 et 6 (règlement 2016/679) | Une image de personne identifiable est une donnée personnelle ; il faut une base légale | Base légale : **intérêt légitime** de la station (gestion des flux, art. 6.1.f), avec mise en balance écrite |
-| RGPD, art. 25 | Protection des données dès la conception et par défaut | Image brute jamais stockée, floutage, agrégats seuls |
+| RGPD, art. 25 | Protection des données dès la conception et par défaut | Image en pleine résolution jamais stockée, image réduite gardée 24 h, agrégats au-delà (v2 : plus de floutage, fiche 0046) |
 | RGPD, art. 35.3.c | AIPD obligatoire pour une **surveillance systématique à grande échelle d'une zone accessible au public** | **AIPD à rédiger** (au moins une version simplifiée dans `conformite.md`) |
 | RGPD, art. 13 / 21 | Information des personnes ; droit d'opposition | Panneau d'information près des caméras ; question de l'opposition (voir point ouvert) |
 | CNIL, position sur les caméras « augmentées » (19/07/2022) ✅ | Un comptage **à finalité statistique** (agrégats anonymes, images effacées au plus vite) bénéficie d'un régime dérogatoire qui peut **exclure le droit d'opposition** (art. 89 RGPD, art. 116 du décret du 29/05/2019). Mais un traitement qui **déclenche lui-même une décision immédiate, comme une alerte**, n'est « généralement pas » purement statistique ✅ | **Point ouvert ci-dessous** |
@@ -295,7 +305,7 @@ Flux vidéo (RTSP / HLS autorisé, ou vidéo en rejeu) ──▶ lecture OpenCV
 | Omnibus numérique sur l'IA, règlement (UE) 2026/1744 (JO du 24/07/2026) 🔎 | Reporte les obligations à haut risque de l'annexe III au 02/12/2027 | Ne change pas notre qualification |
 
 **Notre qualification (démontrée, pas affirmée) :**
-1. **Donnée personnelle ?** Oui, pendant les quelques secondes où l'image est analysée : des personnes peuvent y être reconnaissables. Après : non, il ne reste qu'un compte agrégé et une image floutée.
+1. **Donnée personnelle ?** Oui : des personnes peuvent être reconnaissables sur l'image analysée, gardée 24 h sans flou (v2, fiche 0046). Au-delà : non, il ne reste que des comptes agrégés.
 2. **Biométrie ?** Non : nous ne faisons aucun traitement technique destiné à identifier une personne de manière unique (pas de visage, pas d'attribut genre / âge, pas de réidentification d'une caméra à l'autre).
 3. **AI Act ?** Système à risque minimal, à condition de rester un **outil d'aide à la décision humaine**, sans action sur l'installation.
 4. **Et le mode direct avec suivi ?** Le suivi attribue un identifiant temporaire à chaque silhouette pour la suivre quelques secondes dans le champ d'une caméra. Ce n'est pas de la biométrie : l'identifiant repose sur la position et l'apparence de la boîte, pas sur une caractéristique physique unique 🔎. Mais il crée une **trajectoire individuelle**, ce qui est plus intrusif qu'un comptage sur image fixe, et l'analyse vidéo devient continue. Garde-fous : identifiants **en mémoire seulement**, effacés à la sortie du champ, jamais stockés ni affichés ; aucune réidentification entre caméras ; seuls des agrégats par minute vont en base ; flou appliqué avant tout affichage. Le mode direct a sa **propre section dans l'AIPD**.
@@ -305,7 +315,9 @@ Flux vidéo (RTSP / HLS autorisé, ou vidéo en rejeu) ──▶ lecture OpenCV
 - soit on accepte que le traitement n'est pas purement statistique : le droit d'opposition ne peut alors pas être écarté par ce régime, il faut l'organiser (information, mise en balance de l'intérêt légitime) et l'AIPD devient centrale.
 Nous recommandons d'**exposer cette tension honnêtement** plutôt que de la cacher : c'est exactement ce qu'un client exploitant devra traiter avec son délégué à la protection des données.
 
-**Ce qu'on en retient pour FlowView :** pas de stockage d'image brute, floutage avant toute sortie, suivi limité au mode direct avec identifiants éphémères jamais stockés, pas d'attribut démographique, agrégats seuls en base, image floutée unique écrasée à chaque cycle, panneau d'information, AIPD dans `conformite.md`, et la frontière « informe, ne commande pas » écrite dans l'architecture.
+**v2 : tranché par Romuald (fiche 0046).** Les images de la journée sont gardées 24 h, sans flou, car la station en est propriétaire et seule à les traiter ; FlowView est son sous-traitant. C'est la seconde branche : le traitement n'est pas purement statistique, le droit d'opposition s'applique et l'AIPD est centrale (`conformite.md`, §§ 4 et 5).
+
+**Ce qu'on en retient pour FlowView (v2, fiche 0046) :** pas de stockage de l'image en pleine résolution, image réduite gardée 24 h sans flou puis effacée, accès réservé à la station, pas d'attribut démographique, agrégats seuls au-delà de 24 h, suivi limité au mode direct (non construit) avec identifiants éphémères jamais stockés, panneau d'information, AIPD dans `conformite.md`, et la frontière « informe, ne commande pas » écrite dans l'architecture.
 
 **Sources** (consultées le 2026-11-17) :
 - Règlement (UE) 2016/679 (RGPD), art. 4, 6, 13, 21, 25, 35, 89 : <https://eur-lex.europa.eu/eli/reg/2016/679/oj>
@@ -318,7 +330,7 @@ Nous recommandons d'**exposer cette tension honnêtement** plutôt que de la cac
 
 <a id="q8"></a>
 ## Q8 · Les enjeux éthiques du comptage automatisé dans l'espace public
-*Auteur : · Dernière mise à jour : 2026-11-17*
+*Auteur : · Dernière mise à jour : 2026-12-16 (v2, agent)*
 
 > Quels sont les enjeux éthiques du comptage automatisé dans l'espace public (surveillance de masse, biais, réutilisation des données) et quelles mesures de conception les limitent ?
 
@@ -329,7 +341,7 @@ Nous recommandons d'**exposer cette tension honnêtement** plutôt que de la cac
 | Glissement vers la surveillance | L'expérimentation de vidéosurveillance algorithmique prévue pour les JO 2024 a été prolongée : une première prolongation a été censurée en avril 2025, une seconde validée en 2026 🔎 (dates exactes à relire sur le site du Conseil constitutionnel) | **Impossibilité technique** plutôt que promesse : pas de stockage d'image brute, pas de visage, pas de zoom ; en mode direct, suivi limité à une caméra, identifiants effacés à la sortie du champ, aucune réidentification entre caméras ; le code est public |
 | Biais de détection | Wilson et al. (2019) mesurent des détecteurs de piétons **moins performants sur les peaux foncées** ✅. Chez nous, le biais attendu porte surtout sur la **distance, l'occlusion et la densité** : le modèle sous-compte les foules serrées 🔎 (à mesurer) | Biais mesuré **par tranche de densité et par caméra** (Q2) ; marge d'erreur affichée ; « pas de donnée » jamais confondu avec zéro |
 | Réutilisation des données | Une série horodatée par caméra pourrait servir à surveiller un employé (un perchman, un pisteur) ou à vendre de la donnée de fréquentation | Agrégats seulement, pas de donnée par individu ; finalité écrite (gestion des flux) ; durée de conservation définie ; pas d'accès tiers prévu |
-| Confiance aveugle dans le chiffre | « Les données et l'IA, ça ment beaucoup » (notre persona d'exploitant) | Le « chiffre honnête » de la DA : fourchette, date de la dernière image, image floutée consultable pour **vérifier de ses yeux** |
+| Confiance aveugle dans le chiffre | « Les données et l'IA, ça ment beaucoup » (notre persona d'exploitant) | Le « chiffre honnête » de la DA : fourchette, date de la dernière image, image consultable pendant 24 h pour **vérifier de ses yeux** (v2 : sans flou, fiche 0046) |
 | Décision automatisée | Fermer une file ou un accès sur la seule foi du modèle | FlowView **informe, l'humain décide** ; aucune action automatique sur les installations (lien avec l'annexe I de l'AI Act, Q7) |
 
 **Notre position argumentée.** Nous pensons que le comptage d'affluence est **légitime** quand il sert directement les personnes comptées (moins d'attente, moins de foule dangereuse) et qu'il est **techniquement incapable** de faire autre chose. La protection la plus solide n'est pas une charte mais une architecture : ce que le système ne stocke pas, il ne peut pas le divulguer ni le réutiliser. C'est pourquoi nous refusons des fonctions pourtant faciles et vendeuses, comme la segmentation par genre ou âge (que la CNIL cite comme possible en statistique ✅) ou le suivi d'une personne à travers la station. Le suivi que nous gardons (mode direct) reste à l'intérieur d'une seule caméra et ne dure que le temps de compter un passage. Le risque qui reste, c'est l'**erreur** : un sous-comptage dans les foules est un biais qui joue contre la sécurité. Nous le mesurons et l'affichons plutôt que de le cacher derrière un nombre rond.

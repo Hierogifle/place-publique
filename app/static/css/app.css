@@ -15,6 +15,7 @@ button, input, select { font: inherit; color: inherit; }
 .brand span, .summary { color: var(--muted); font-size: var(--text-sm); }
 .summary { display: flex; gap: var(--space-4); align-items: center; }
 .summary .a { color: var(--alert-strong); }
+.summary .b { color: var(--below); }
 
 .btn { display: inline-flex; align-items: center; gap: var(--space-2); border: 1px solid var(--line); background: var(--surface);
   border-radius: var(--radius-ctl); padding: 7px 14px; font-size: var(--text-sm); cursor: pointer; text-decoration: none;
@@ -22,6 +23,8 @@ button, input, select { font: inherit; color: inherit; }
 .btn:hover { background: var(--surface-2); }
 .btn:active { transform: scale(.97); }
 .btn.primary { background: var(--data); color: var(--surface); border-color: var(--data); }
+.tabs { display: flex; gap: var(--space-2); padding: 0 var(--space-5) var(--space-4); }
+.btn.on { background: var(--data); color: var(--surface); border-color: var(--data); }
 
 .grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr); gap: var(--space-5);
   padding: var(--space-5) var(--space-6) var(--space-8); max-width: 1560px; margin: 0 auto; }
@@ -40,6 +43,9 @@ button, input, select { font: inherit; color: inherit; }
 .shot { margin: 0 var(--space-5); border-radius: var(--radius-ctl); overflow: hidden; background: var(--mist); min-height: 120px;
   display: grid; place-items: center; }
 .shot img { width: 100%; height: auto; }
+.shot:has(.fv-viewer) { background: none; overflow: visible; min-height: 0; display: block; }
+.shot > .fv-viewer { width: 100%; }
+.shot .fv-stage img { height: 100%; }
 .shot .none { color: var(--muted); font-size: var(--text-sm); padding: var(--space-8); text-align: center; }
 .shot-meta { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-5) 0;
   color: var(--muted); font-size: var(--text-xs); }
@@ -50,6 +56,8 @@ button, input, select { font: inherit; color: inherit; }
 .facts { display: grid; grid-template-columns: auto auto 1fr; gap: var(--space-6); align-items: end; padding: var(--space-5); }
 @media (max-width: 700px) { .facts { grid-template-columns: 1fr 1fr; } .voice { grid-column: 1 / -1; } }
 .fig small { display: block; color: var(--muted); font-size: var(--text-sm); }
+.dayline { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: var(--text-sm); }
+.dayline b { display: block; color: var(--ink); font-weight: 500; }
 .big { font-size: var(--text-2xl); font-weight: 300; line-height: 1; color: var(--data); letter-spacing: -.02em; }
 .mid { font-size: var(--text-xl); font-weight: 300; line-height: 1; color: var(--data-2); }
 .alert .big { color: var(--alert); }
@@ -58,6 +66,7 @@ button, input, select { font: inherit; color: inherit; }
 .pill { display: inline-block; margin-bottom: var(--space-2); padding: 3px 9px; border-radius: var(--radius-chip);
   font: 500 var(--text-xs)/1.4 var(--font-ui); background: var(--alert-soft); color: var(--alert-strong); }
 .pill.mute { background: var(--surface-2); color: var(--muted); }
+.pill.below { background: var(--below-soft); color: var(--below); }
 
 .strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-3); padding: 0 var(--space-5) var(--space-5); }
 .thumb { display: block; text-decoration: none; border: 1px solid var(--line); border-radius: var(--radius-ctl); overflow: hidden;
@@ -74,6 +83,10 @@ button, input, select { font: inherit; color: inherit; }
 .chart { padding: 0 var(--space-5) var(--space-5); height: 260px; }
 .legend { display: flex; gap: var(--space-4); flex-wrap: wrap; padding: 0 var(--space-5) var(--space-4); color: var(--muted); font-size: var(--text-xs); }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.legend i.band { background: var(--normal); opacity: .67; }
+.legend i.dash { height: 0; border-top: 2px dashed var(--data-2); border-radius: 0; vertical-align: 3px; }
+.legend i.dash.future { border-top: 2px dotted var(--data); }
+.fig .range { margin-top: var(--space-1); max-width: 24ch; }
 
 .log { list-style: none; margin: 0; padding: 0 var(--space-3) var(--space-3); }
 .log a { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--space-3); padding: var(--space-3); border-radius: var(--radius-ctl);
@@ -112,3 +125,7 @@ form.cam fieldset label { display: inline-flex; gap: var(--space-2); align-items
 .empty { text-align: center; padding: var(--space-8); }
 .empty .voice { margin: var(--space-3) auto var(--space-5); max-width: 46ch; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+.below .big, .thumb.below .n, .log .below .v { color: var(--below); }
+.below .gauge span { background: var(--below); }
+#views tr.on td { font-weight: 600; }

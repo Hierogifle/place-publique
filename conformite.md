@@ -1,6 +1,6 @@
 # Conformité : RGPD, AI Act, protection dès la conception, licences
 
-*Version 1 · 2026-12-15 · fiche [0046](docs/decisions/0046-images-de-la-journee-sans-flou.md). Les textes de loi et la position de la CNIL viennent de la veille (Q7 et Q8, sources relues le 2026-11-17). ✅ = vérifié, avec la source ; 🔎 = supposé, à confirmer.*
+*Version 1.1 · 2026-12-16 · fiches [0046](docs/decisions/0046-images-de-la-journee-sans-flou.md) et [0049](docs/decisions/0049-suivi-des-personnes-sur-video.md) (mode direct). Les textes de loi et la position de la CNIL viennent de la veille (Q7 et Q8, sources relues le 2026-11-17). ✅ = vérifié, avec la source ; 🔎 = supposé, à confirmer.*
 
 Ce document dit ce que FlowView fait des images, sur quelle base, et ce qui reste à régler avant un vrai déploiement. Il distingue deux situations :
 
@@ -15,7 +15,7 @@ Ce document dit ce que FlowView fait des images, sur quelle base, et ce qui rest
 | Données personnelles ? | **Oui.** Des personnes peuvent être reconnaissables sur les images analysées. Elles sont gardées 24 heures, sans flou. |
 | Base légale | **Intérêt légitime de la station** (art. 6.1.f) : gérer l'affluence et les files. |
 | Conservation | Images analysées : **24 heures**, puis effacées automatiquement. Décomptes : gardés. Aucune image en pleine résolution n'est enregistrée. |
-| AI Act | **Risque minimal** : ni biométrie, ni identification, ni action sur les remontées. FlowView informe, l'humain décide. |
+| AI Act | **Risque minimal** : ni biométrie, ni identification, ni action sur les remontées. Le mode direct suit une personne le temps qu'elle traverse l'image, sans la reconnaître. FlowView informe, l'humain décide. |
 | Écart avec l'énoncé | Oui : l'énoncé demande « aucune image stockée ». FlowView garde les images de la journée, sans flou. L'écart est voulu et justifié au § 4. |
 | Licence du modèle | Ultralytics YOLO est sous **AGPL-3.0** ✅. Pour un produit fermé, il faudrait une licence commerciale ou un modèle sous licence permissive (§ 7). |
 
@@ -27,9 +27,12 @@ Ce document dit ce que FlowView fait des images, sur quelle base, et ce qui rest
 | Image analysée : réduite à **2 400 px de large**, cadres sur les objets comptés, **sans flou** | `data/app/media/` (volume Docker `/data`) | **24 heures**, puis effacée (fiche 0046) | Les utilisateurs du tableau de bord |
 | Image envoyée à l'API `/api/infer` | Même dossier | 24 heures, même règle | Celui qui l'a envoyée |
 | Décomptes : total, par classe, par zone, heure de la prise de vue | Base SQLite | Pas de limite aujourd'hui | Tableau de bord |
+| Mode direct (fiche 0049) : images de la vidéo, cadres et numéros de suivi | En mémoire, le temps de l'analyse ; le numéro, tant que la personne est dans le champ | **Jamais écrits sur disque** | Les utilisateurs de la page « En direct », 3 à la fois au plus |
+| Mode direct : passages et personnes dans l'image, par minute | Base SQLite (`live_minutes`) | Pas de limite aujourd'hui | Page « En direct » |
 | Adresse, nom et emplacement de chaque caméra | Base SQLite | Tant que la caméra existe | Tableau de bord |
 
-- **Aucune donnée sur une personne en particulier :** pas d'identifiant, pas de suivi d'une image à l'autre, pas de visage, pas d'âge ni de genre.
+- **Aucune donnée gardée sur une personne en particulier :** pas d'identifiant gardé, pas de visage, pas d'âge ni de genre.
+- **Le mode direct suit, il n'identifie pas** (fiche 0049). Sur une vidéo, une personne reçoit un numéro tant qu'elle est dans le champ, pour savoir si elle franchit la ligne de comptage. Ce numéro vit en mémoire et disparaît avec elle. Rien ne permet de reconnaître une personne qui revient : ni visage, ni apparence, ni trajectoire gardée. Seuls les totaux par minute sont écrits.
 - **Volume :** 3 caméras toutes les 5 minutes font 864 images par jour. Une image pèse 170 à 220 Ko (mesuré), soit environ 165 Mo gardés au plus.
 - **Ce qu'on voit d'une personne sur l'image gardée** (mesuré sur la séance B, YOLO26s) :
 
@@ -82,7 +85,7 @@ Ce document dit ce que FlowView fait des images, sur quelle base, et ce qui rest
 |---|---|---|---|
 | Être reconnu sur une image gardée | Faible : la plupart des personnes font moins de 20 px de haut ; jusqu'à 77 px à Mont-Blanc | Réduction à 2 400 px ; effacement après 24 h ; accès réservé à la station | **Moyen** pour les personnes proches de la caméra de Mont-Blanc |
 | Fuite des images (service exposé, poste volé) | Faible | Service local par défaut ; mot de passe ; aucune image dans Git ni dans les notebooks | Faible, si le mot de passe est fixé |
-| Glissement d'usage : surveiller un salarié (perchman, pisteur) ou une personne | Moyen : l'image est gardée et nette | Pas de suivi, pas d'identifiant, pas de zoom ; finalité écrite (gestion des flux) ; 24 h seulement | **Moyen** : il repose sur le contrat et la loyauté de la station |
+| Glissement d'usage : surveiller un salarié (perchman, pisteur) ou une personne | Moyen : l'image est gardée et nette ; le direct montre une personne suivie en temps réel | Pas d'identifiant gardé, pas de ré-identification, pas de zoom ; trajectoires jamais écrites ; finalité écrite (gestion des flux) ; 24 h seulement | **Moyen** : il repose sur le contrat et la loyauté de la station |
 | Décision automatique sur les personnes | Nul | FlowView alerte un humain et n'agit sur rien | Nul |
 | Erreur de comptage qui joue contre la sécurité (sous-comptage dans les foules) | Mesurée | Erreur publiée par seuil et par zone ; zones « tendance » signalées ; « pas de donnée » jamais confondu avec zéro | Connu et affiché |
 
@@ -93,7 +96,8 @@ Ce document dit ce que FlowView fait des images, sur quelle base, et ce qui rest
 | L'image en pleine résolution n'est jamais écrite | `app/service.py` (`measure`) : seule l'image annotée et réduite est enregistrée | ✅ revue du code |
 | Images effacées après 24 h, décomptes gardés | `app/service.py` (`purge_images`) ; appelé après chaque mesure, après chaque appel à l'API et au démarrage | ✅ `tests/test_app.py` |
 | Aucune donnée sur une personne en particulier | `app/inference.py` : seuls des totaux par classe et par zone sortent | ✅ revue du code |
-| Aucun suivi d'une image à l'autre | Une mesure = une image fixe, toutes les 5 minutes | ✅ |
+| Mesures des caméras : aucun suivi d'une image à l'autre | Une mesure = une image fixe, toutes les 5 minutes | ✅ |
+| Mode direct : numéros de suivi en mémoire seulement, aucune image écrite, seuls les totaux par minute gardés | `flowview/track.py`, `app/live.py` ; table `live_minutes` | ✅ revue du code ; `tests/test_track.py` vérifie les colonnes gardées |
 | Service non exposé par défaut | `docker-compose.yml` publie le port sur 127.0.0.1 ; mot de passe facultatif, avertissement s'il manque (fiche 0040) | ✅ |
 | Pas d'appel vers une adresse interne | `app/service.py` (`check_url`) | ✅ `tests/test_app.py` |
 | Aucune image de webcam dans le dépôt public | `.gitignore` ; notebooks et MLflow sans image | ✅ vérifié à chaque commit |

@@ -1,14 +1,26 @@
 """Step 2 service: storage, missing images, alert rule, front and API (with a fake detector, no model)."""
+import html
 import io
 import os
 import threading
 
+import numpy as np
 import pytest
 from PIL import Image
 
 from app import create_app, db
 from app.inference import annotate, count
-from app.service import is_alert, measure, normal_of, series
+from app.service import (
+    day_kind,
+    easter,
+    is_alert,
+    measure,
+    normal_of,
+    public_holidays,
+    school_holidays,
+    series,
+    who_is_off,
+)
 
 
 class FakeDetector:
@@ -67,6 +79,99 @@ def test_measure_counts_and_keeps_the_image(tmp_path):
     assert m["status"] == "ok" and m["total"] == 4 and m["counts"] == {"personne": 4, "voiture": 1}
     assert (tmp_path / m["image"]).exists()
     assert db.last_measure(con, cid)["captured_utc"] == "2026-01-10T09:05:00+00:00"
+    # the people are kept as boxes, in fractions of the image, and the image itself stays clean: the page draws them
+    boxes = db.last_image(con, cid)["boxes"]
+    assert len(boxes) == 4 and boxes[0] == [round(10 / 320, 4), round(10 / 80, 4), round(20 / 320, 4), 0.5, 0.9, None]
+    assert Image.open(tmp_path / m["image"]).convert("L").getextrema() == (200, 200)
+
+
+def test_viewer_source_gives_the_full_resolution_image_once(tmp_path, monkeypatch):
+    from app import service
+
+    asked = []
+
+    def fake_get(url, allow_local):
+        asked.append(url)
+        if url.endswith("last-update?config=107"):
+            return b'{"lastUpdate":"2026-12-16T13:22:00.000Z","origin":"bucket"}', None
+        return png(), None
+
+    monkeypatch.setattr(service, "_get", fake_get)
+    viewer = "https://app.webcam-hd.com/api/webcam/les_arcs_tsd-mont-blanc/les-arcs_tsd-mont-blanc/last-update?config=107"
+    url, stamp = service.resolve(viewer)
+    assert url == ("https://skol-webcams-archives.s3.fr-par.scw.cloud/archives/les-arcs_tsd-mont-blanc/mega/"
+                   "2026/12/16/les_arcs_tsd-mont-blanc-20261216T132200Z.jpg")
+    assert stamp == "2026-12-16T13:22:00+00:00"
+    assert service.resolve("https://example.org/cam.jpg") == ("https://example.org/cam.jpg", None)
+
+    con = db.connect(tmp_path / "v.sqlite")
+    cid = db.add_camera(con, "x", viewer)
+    first = measure(con, FakeDetector(2), db.camera(con, cid), tmp_path)
+    assert first["status"] == "ok" and db.last_measure(con, cid)["captured_utc"] == stamp
+    asked.clear()
+    again = measure(con, FakeDetector(2), db.camera(con, cid), tmp_path)
+    assert again["status"] == "same_image" and asked == [viewer]     # same image: not downloaded, not stored
+    assert len(db.measures(con, cid)) == 1
+
+
+def test_a_doubled_image_gives_no_data_and_keeps_the_proof(tmp_path, monkeypatch):
+    from app import service
+
+    a = np.random.default_rng(0).integers(0, 256, (300, 1200)).astype(np.float32)
+    doubled = a.copy()
+    doubled[100:] = 0.5 * a[100:] + 0.5 * a[:-100]           # the scene again, 100 px lower and see-through
+    clean, bad = (Image.fromarray(x.astype(np.uint8)).convert("RGB") for x in (a, doubled))
+    received = iter([bad, clean])
+    monkeypatch.setattr(service, "fetch", lambda *args, **kw: (img := next(received), None, 1, str(id(img))))
+    con = db.connect(tmp_path / "g.sqlite")
+    cam = db.camera(con, db.add_camera(con, "x", "https://example.org/cam.jpg"))
+
+    first = measure(con, FakeDetector(3), cam, tmp_path)
+    assert first["status"] == "no_data" and first["error"].startswith(service.REJECTED)
+    assert db.last_measure(con, cam["id"])["total"] is None and (tmp_path / first["image"]).exists()
+    assert measure(con, FakeDetector(3), cam, tmp_path)["status"] == "ok"
+
+
+def test_doubled_image_test_stays_cheap_on_a_tall_narrow_image():
+    import time
+
+    from flowview.integrity import ghost
+
+    start = time.perf_counter()
+    ghost(Image.new("L", (10, 100_000)))                      # would be 1200 x 12 000 px without the height cap
+    assert time.perf_counter() - start < 2
+
+
+def test_a_photo_is_counted_once_when_it_changes(tmp_path, monkeypatch):
+    from app import service
+
+    photos = [png(), png(), png(320, 81), png(320, 81)]       # published every 30 min, asked every 5 min
+    monkeypatch.setattr(service, "_get", lambda url, allow_local: (photos.pop(0), None))
+    con = db.connect(tmp_path / "s.sqlite")
+    cam = db.camera(con, db.add_camera(con, "x", "https://example.org/cam.jpg"))
+    got = [measure(con, FakeDetector(2), cam, tmp_path)["status"] for _ in range(4)]
+    assert got == ["ok", "same_image", "ok", "same_image"] and len(db.measures(con, cam["id"])) == 2
+
+
+def test_threads_share_the_database_without_losing_a_measure(tmp_path):
+    con = db.connect(tmp_path / "t.sqlite")
+    cid = db.add_camera(con, "x", "https://example.org/cam.jpg")
+    errors = []
+
+    def work():
+        try:
+            for _ in range(40):
+                assert db.camera(con, cid)["classes"] == ["personne"]
+                db.add_measure(con, cid, "ok", total=1, counts={"personne": 1}, zones={})
+        except Exception as e:  # noqa: BLE001 - any failure in a thread is the bug
+            errors.append(e)
+
+    threads = [threading.Thread(target=work) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == [] and len(db.measures(con, cid, limit=1000)) == 320
 
 
 def test_only_chosen_classes_are_counted():
@@ -119,7 +224,7 @@ def test_series_keeps_gaps(tmp_path):
     con = db.connect(tmp_path / "c.sqlite")
     cid = db.add_camera(con, "x", "http://x/y.jpg")
     for i, total in enumerate([10, 10, 10, None, 40]):
-        t = f"2026-01-10T09:0{i}:00+00:00"
+        t = f"2026-01-{12 + i}T09:00:00+00:00"                      # Monday 12 to Friday 16 January
         if total is None:
             db.add_measure(con, cid, "no_data", fetched_utc=t, error="timeout")
         else:
@@ -127,6 +232,80 @@ def test_series_keeps_gaps(tmp_path):
     s = series(con, cid)
     assert [p["total"] for p in s] == [10, 10, 10, None, 40]
     assert s[3]["status"] == "no_data" and s[4]["normal"] == 10 and s[4]["alert"]
+
+
+def test_holidays_and_kinds_of_day():
+    from datetime import date
+    assert [easter(y) for y in (2025, 2026, 2027)] == [date(2025, 4, 20), date(2026, 4, 5), date(2027, 3, 28)]
+    h = public_holidays(2027)
+    assert len(h) == 11 and h[date(2027, 3, 29)] == "Lundi de Pâques" and h[date(2027, 5, 6)] == "Ascension"
+    assert day_kind(date(2026, 12, 16)) == "semaine"      # a Wednesday
+    assert day_kind(date(2026, 12, 12)) == "repos"        # a Saturday
+    assert day_kind(date(2026, 11, 11)) == "repos"        # Armistice, a Wednesday outside school holidays
+    assert day_kind(date(2026, 12, 25)) == "vacances"     # Christmas falls in the school holidays
+
+
+def test_school_holidays_by_zone():
+    from datetime import date
+    assert school_holidays(date(2026, 12, 18)) == []                    # last day of class
+    assert school_holidays(date(2026, 12, 19))[:3] == ["A", "B", "C"]   # Christmas holidays, every zone
+    assert who_is_off(school_holidays(date(2026, 12, 21))) == \
+        "zones A, B et C, Belgique francophone, Flandre, Pays-Bas et Angleterre"
+    assert who_is_off(school_holidays(date(2027, 2, 9))) == "zone C et Flandre"
+    assert school_holidays(date(2027, 3, 30)) == ["BE-NL", "UK"]                    # Easter abroad only
+    assert day_kind(date(2027, 3, 30)) == "vacances"
+    assert school_holidays(date(2027, 2, 15)) == ["A", "C", "NL-Z", "UK"]   # winter holidays are staggered
+    assert school_holidays(date(2027, 3, 7)) == ["B", "BE-FR"] and school_holidays(date(2027, 3, 8)) == []
+    assert day_kind(date(2027, 2, 9)) == "vacances"                     # a Tuesday, zone C off
+
+
+def test_normal_compares_days_off_with_days_off(tmp_path):
+    con = db.connect(tmp_path / "c.sqlite")
+    cid = db.add_camera(con, "x", "http://x/y.jpg")
+    # 10:00 local time (09:00 UTC in winter): working days with 10 people, days off with 40
+    days = [("2027-01-04", 10), ("2027-01-05", 10), ("2027-01-06", 10),       # Monday to Wednesday
+            ("2027-01-09", 40), ("2027-01-10", 40), ("2027-01-16", 40),       # Saturdays and a Sunday
+            ("2027-01-17", 42), ("2027-01-18", 11)]                            # a Sunday, then a Monday
+    for d, total in days:
+        db.add_measure(con, cid, "ok", total=total, fetched_utc=f"{d}T09:00:00+00:00")
+    s = series(con, cid)
+    assert s[3]["normal"] == 10 and s[3]["basis"] == "tous"          # too few days off yet: all days
+    assert s[6]["normal"] == 40 and s[6]["basis"] == "repos" and not s[6]["alert"]
+    assert s[7]["normal"] == 10 and s[7]["basis"] == "semaine" and not s[7]["alert"]
+    assert s[0]["holiday"] is None
+    db.add_measure(con, cid, "ok", total=45, fetched_utc="2027-03-29T08:00:00+00:00")   # Easter Monday, 10:00 CEST
+    assert series(con, cid)[-1]["holiday"] == "Lundi de Pâques"
+
+
+def test_dashboard_names_the_kind_of_day(app, tmp_path):
+    con = db.connect(tmp_path / "t.sqlite")
+    cid = db.add_camera(con, "Grizzly", "http://127.0.0.1:9/cam.jpg")
+    for d in ("2027-02-08", "2027-02-09", "2027-02-10", "2027-02-15"):      # zone C off, then zones A and C
+        db.add_measure(con, cid, "ok", total=30, fetched_utc=f"{d}T09:00:00+00:00")
+    page = html.unescape(app.test_client().get("/camera").get_data(as_text=True))
+    assert "Vacances scolaires : zones A et C, Pays-Bas et Angleterre" in page
+    assert "Comparé aux autres jours de vacances scolaires, à la même heure" in page
+
+
+def test_usual_level_is_smoothed_and_has_a_band():
+    from datetime import date
+
+    from app.service import usual, weighted_quantiles
+    assert weighted_quantiles([1, 2, 3], [1, 1, 1], (0.5,)) == [2]
+    assert weighted_quantiles([0, 10], [3, 1], (0.5,))[0] < 5               # the heavier value pulls the median
+    # ten days with one measure at 10:00 (600 min): 10, 20, ..., 100
+    days = {date(2027, 1, d): ([600], [10 * d]) for d in range(1, 11)}
+    u = usual(days, 600)
+    assert u["days"] == 10 and u["normal"] == 55 and u["low"] == 15 and u["high"] == 95   # type 5 quantiles
+    assert usual(days, 600 + 31) is None                                   # nothing within 30 min
+    assert usual({date(2027, 1, 1): ([600], [10]), date(2027, 1, 2): ([600], [10])}, 600) is None   # 2 days only
+    # a day with many measures weighs as much as a day with one
+    crowded = {date(2027, 1, 1): ([590, 595, 600, 605, 610], [100] * 5),
+               date(2027, 1, 2): ([600], [10]), date(2027, 1, 3): ([600], [10])}
+    assert usual(crowded, 600)["normal"] == 10
+    # closer measures weigh more: 10 at the same minute, 90 twenty-five minutes away
+    near = {date(2027, 1, d): ([600, 625], [10, 90]) for d in range(1, 4)}
+    assert usual(near, 600)["normal"] < 50
 
 
 def test_front_add_camera_and_api(app):
@@ -237,3 +416,45 @@ def test_people_in_a_removed_zone_are_not_counted():
     res = count(Image.new("RGB", (1200, 244)), OnSlopeAndAtStation(), ["personne"], "grizzly", conf=0.5)
     assert res.zones == {"GRZ-G1": 1}
     assert res.total == 1
+
+
+def test_fewer_people_than_usual_is_said_too():
+    from app.service import is_below
+    assert is_below(5, 12) and not is_below(9, 12)       # at most 2/3 of the normal and at least 5 fewer
+    assert not is_below(0, 3)                            # 0 instead of 3 is not worth a word
+    assert not is_below(None, 12) and not is_below(5, None)
+
+
+def test_forecast_gives_the_usual_day_slot_by_slot(tmp_path):
+    from datetime import date
+
+    from app.service import forecast
+    con = db.connect(tmp_path / "f.sqlite")
+    cid = db.add_camera(con, "Grizzly", "http://127.0.0.1:9/cam.jpg")
+    for d in ("2027-01-11", "2027-01-12", "2027-01-13"):                # three Mondays to Wednesdays, outside holidays
+        for hour, n in ((9, 10), (11, 40), (14, 20)):                    # UTC; 10:00, 12:00 and 15:00 in Les Arcs
+            db.add_measure(con, cid, "ok", total=n, fetched_utc=f"{d}T{hour:02d}:00:00+00:00")
+    f = {x["m"]: x for x in forecast(con, cid, date(2027, 1, 14))}       # a Thursday
+    assert f[12 * 60]["normal"] == 40 and f[12 * 60]["basis"] == "semaine" and f[12 * 60]["days"] == 3
+    assert f[10 * 60]["normal"] == 10 and f[8 * 60]["normal"] is None    # nothing known before 9:30
+    assert {m for m, x in f.items() if x["normal"] == 40} == set(range(11 * 60 + 30, 12 * 60 + 31, 15))   # the peak, ± 30 min
+
+
+def test_home_is_the_station_in_3d_with_real_cameras(app):
+    c = app.test_client()
+    con = app.extensions["flowview"]["con"]
+    cid = db.add_camera(con, "Grizzly", "http://127.0.0.1:9/cam.jpg", zones_key="grizzly")
+    for d in ("2027-01-11", "2027-01-12", "2027-01-13"):
+        db.add_measure(con, cid, "ok", total=20, fetched_utc=f"{d}T09:00:00+00:00")
+    db.add_measure(con, cid, "ok", total=3, fetched_utc="2027-01-14T09:00:00+00:00",
+                   boxes=[[0.1, 0.2, 0.15, 0.4, 0.8, "GRZ-G1"]])
+    page = c.get("/").get_data(as_text=True)
+    assert "station-data" in page and "js/station.js" in page and "arcs-data.js" in page
+    site = c.get("/api/station").get_json()["sites"][0]
+    assert site["kind"] == "cam" and site["lnglat"] == [6.792144, 45.548214] and site["lift"] == "Grizzly"
+    assert site["state"] == "below" and site["total"] == 3 and site["normal"] == 20      # 3 instead of 20
+    assert len(site["forecast"]) == 41 and site["forecast"][0]["m"] == 8 * 60           # every 15 min, 8:00 to 18:00
+    assert "Station 3D" in c.get("/camera").get_data(as_text=True)
+    zones = c.get("/api/zones/grizzly").get_json()["zones"]
+    assert zones and all(0 <= x <= 1 and 0 <= y <= 1 for z in zones for part in z["parts"] for x, y in part)
+    assert c.get("/api/zones/nowhere").status_code == 404

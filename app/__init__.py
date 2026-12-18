@@ -26,7 +26,19 @@ from PIL import Image
 
 from app import db
 from app.inference import CLASSES, Detector, annotate, count
-from app.service import ALLOW_LOCAL, LOCAL_TZ, Scheduler, UnsafeURL, check_url, measure, purge_images, series
+from app.live import Live, from_env
+from app.service import (
+    ALLOW_LOCAL,
+    LOCAL_TZ,
+    Scheduler,
+    UnsafeURL,
+    check_url,
+    forecast,
+    measure,
+    purge_images,
+    series,
+)
+from app.station import station, zones_for_page
 from flowview.zones import load_zones
 
 ZONES_FILE = Path("configs/zones_lesarcs.json")
@@ -95,9 +107,9 @@ def create_app(config: dict | None = None) -> Flask:
             last = s[-1] if s else None
             shot = db.last_image(con, c["id"])
             state = "empty" if not last else "no_data" if last["status"] == "no_data" else \
-                "alert" if last["alert"] else "ok"
+                "alert" if last["alert"] else "below" if last["below"] else "ok"
             out.append(c | {"series": s, "last": last, "shot": shot, "state": state, "zinfo": zone_info(c["zones_key"])})
-        order = {"alert": 0, "no_data": 1, "ok": 2, "empty": 3}
+        order = {"alert": 0, "below": 1, "no_data": 2, "ok": 3, "empty": 4}
         return sorted(out, key=lambda c: (order[c["state"]], c["name"]))
 
     @app.template_filter("local")
@@ -107,7 +119,7 @@ def create_app(config: dict | None = None) -> Flask:
         t = datetime.fromisoformat(ts)
         return (t if t.tzinfo else t.replace(tzinfo=UTC)).astimezone(LOCAL_TZ).strftime(fmt)
 
-    @app.get("/")
+    @app.get("/camera")
     def dashboard():
         cams = overview()
         if not cams:
@@ -116,6 +128,7 @@ def create_app(config: dict | None = None) -> Flask:
         cam = next((c for c in cams if c["id"] == chosen), cams[0])
         return render_template("dashboard.html", cams=cams, cam=cam, now=datetime.now(LOCAL_TZ),
                                n_alert=sum(c["state"] == "alert" for c in cams),
+                               n_below=sum(c["state"] == "below" for c in cams),
                                n_mute=sum(c["state"] == "no_data" for c in cams))
 
     @app.route("/cameras/new", methods=["GET", "POST"])
@@ -165,10 +178,21 @@ def create_app(config: dict | None = None) -> Flask:
         return jsonify([{k: c[k] for k in ("id", "name", "location", "url", "zones_key", "classes", "interval_s",
                                             "active", "state", "last")} for c in overview()])
 
+    @app.get("/api/zones/<key>")
+    def api_zones(key: str):
+        cam = load_zones(ZONES_FILE).get(key) or abort(404)
+        return jsonify(zones=zones_for_page(cam))
+
+    @app.get("/api/cameras/<int:cam_id>/forecast")
+    def api_forecast(cam_id: int):
+        db.camera(con, cam_id) or abort(404)
+        return jsonify(forecast(con, cam_id, datetime.now(LOCAL_TZ).date()))
+
     @app.get("/api/cameras/<int:cam_id>/series")
     def api_series(cam_id: int):
         db.camera(con, cam_id) or abort(404)
-        return jsonify(series(con, cam_id, limit=request.args.get("limit", 300, type=int)))
+        limit = min(max(request.args.get("limit", 300, type=int), 1), 1000)    # each point costs a normal
+        return jsonify(series(con, cam_id, limit=limit))
 
     @app.post("/api/infer")
     def api_infer():
@@ -190,5 +214,63 @@ def create_app(config: dict | None = None) -> Flask:
         return jsonify(counts=res.counts, zones=res.zones, total=res.total,
                        image=url_for("media_file", name=name, _external=True))
 
-    app.extensions["flowview"] = {"con": con, "scheduler": sched, "detector": detector}
+    # live mode (ADR 0049, 0054): its own detector, so that a video never holds up the measures of the cameras.
+    # The whole frame at its own size: a livecam shows people large enough, and it keeps up with the video.
+    lives = app.config.get("LIVES") or ([app.config["LIVE"]] if app.config.get("LIVE") else None)
+    if lives is None:
+        live_detector = app.config["DETECTOR"] or Detector(tile=0, imgsz=1920)
+        views_dir = Path(app.config["DB"]).parent / "views"     # the views each touring livecam stops on (ADR 0056)
+        lives = [Live.of(con, live_detector, cam, views_dir) for cam in from_env(scheduled=bool(sched))] or \
+            [Live(con, None, "")]
+    by_key = {lv.key: lv for lv in lives}
+
+    def pick(key: str | None) -> Live:
+        if key is None:
+            return lives[0]
+        return by_key.get(key) or abort(404)
+
+    if sched:
+        for lv in lives:
+            lv.start()                               # counts from the start, not from the first visit
+
+    @app.get("/live", defaults={"key": None})
+    @app.get("/live/<key>")
+    def live_page(key):
+        live = pick(key)
+        live.start()
+        return render_template("live.html", live=live, lives=[lv for lv in lives if lv.configured],
+                               now=datetime.now(LOCAL_TZ), state=live.snapshot(),
+                               minutes=db.live_minutes(con, live.store) if live.configured else [])
+
+    @app.get("/live/stream", defaults={"key": None})
+    @app.get("/live/<key>/stream")
+    def live_stream(key):
+        live = pick(key)
+        if not live.configured:
+            abort(404)
+        live.start()
+        if not live.open_stream():
+            return Response("Trop de spectateurs en même temps ; les chiffres restent à jour sur la page.", 503)
+        return Response(live.frames(), mimetype="multipart/x-mixed-replace; boundary=frame")
+
+    @app.get("/api/live", defaults={"key": None})
+    @app.get("/api/live/<key>")
+    def api_live(key):
+        live = pick(key)
+        return jsonify(configured=live.configured, key=live.key, name=live.name, **live.snapshot(),
+                       minutes=db.live_minutes(con, live.store, 30) if live.configured else [])
+
+    @app.get("/")
+    def home():
+        """The station in 3D with every camera on it (ADR 0015, 0055)."""
+        if not db.cameras(con) and not any(lv.configured for lv in lives):
+            return render_template("empty.html")
+        return render_template("station.html", now=datetime.now(LOCAL_TZ),
+                               data=station(con, overview(), lives))
+
+    @app.get("/api/station")
+    def api_station():
+        return jsonify(station(con, overview(), lives))
+
+    app.extensions["flowview"] = {"con": con, "scheduler": sched, "detector": detector, "lives": lives}
     return app
