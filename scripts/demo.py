@@ -64,7 +64,8 @@ class Demo:
             self.procs.append(subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=out, stderr=subprocess.STDOUT))
         wait_until_up(self.app + "/api/cameras")
         print(f"FlowView : {self.app}")
-        print(f"Webcam simulée : {self.cam_url}  (logs dans {logs.relative_to(ROOT)})")
+        shown = logs.relative_to(ROOT) if logs.is_relative_to(ROOT) else logs      # --data may be outside the repo
+        print(f"Webcam simulée : {self.cam_url}  (logs dans {shown})")
 
     def cameras(self) -> list[dict]:
         return http("GET", self.app + "/api/cameras")

@@ -97,3 +97,38 @@ def test_prf():
     assert (r["précision"], r["rappel"]) == (0.5, 0.8)
     assert r["F1"] == pytest.approx(2 * 0.4 / 1.3)
     assert math.isnan(stats.prf(0, 0, 3)["rappel"])
+
+
+def test_iou():
+    m = stats.iou_matrix([[0, 0, 10, 10]], [[0, 0, 10, 10], [5, 0, 15, 10], [20, 20, 30, 30]])
+    assert m[0].tolist() == pytest.approx([1, 50 / 150, 0])
+
+
+def test_average_precision():
+    t = np.array([[0, 0, 10, 10], [20, 0, 30, 10]])
+    perfect = stats.average_precision([(t, t, np.array([.9, .8]))], (0.5,))
+    assert perfect[0.5] == pytest.approx(1)
+    # a confident false box ranked first, then the two true ones: precision 1/2 then 2/3 -> AP = 2/3 on the grid
+    d = np.array([[50, 50, 60, 60], [0, 0, 10, 10], [20, 0, 30, 10]])
+    ap = stats.average_precision([(t, d, np.array([.95, .9, .8]))], (0.5,))
+    assert ap[0.5] == pytest.approx(2 / 3, abs=0.01)
+    # a box shifted by 4 px (IoU 0.43) is right at IoU 0.3 and wrong at 0.5
+    shifted = stats.average_precision([(t[:1], np.array([[4, 0, 14, 10]]), np.array([.9]))], (0.3, 0.5))
+    assert shifted[0.3] == pytest.approx(1) and shifted[0.5] == 0
+
+
+def test_bootstrap_ap_brackets_the_value():
+    rng = np.random.default_rng(0)
+    imgs = []
+    for _ in range(20):
+        t = rng.uniform(0, 100, (5, 2))
+        t = np.hstack([t, t + 10])
+        d = np.vstack([t[:4] + rng.normal(0, 1, (4, 4)), [[200, 200, 210, 210]]])
+        imgs.append((t, d, rng.uniform(0.1, 1, 5)))
+    v, lo, hi = stats.bootstrap_ap(imgs, n=200)
+    assert lo <= v <= hi and 0 < v < 1
+
+
+def test_holm_keeps_the_order():
+    # textbook case: sorted 0.01, 0.02, 0.04 with m = 3 -> 0.03, 0.04, 0.04
+    assert stats.holm([0.04, 0.01, 0.02]).tolist() == pytest.approx([0.04, 0.03, 0.04])

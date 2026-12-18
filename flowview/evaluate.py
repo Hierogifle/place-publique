@@ -35,17 +35,36 @@ CONFIGS = {
     "yolo26n-tiles1280": ("models/yolo26n.pt", 1280, 1280, False),
     # small tiles enlarged twice: far-away people become twice as tall for the model (ADR 0041)
     "yolo26n-tiles640x2": ("models/yolo26n.pt", 1280, 640, True),
+    # step 1.10 (ADR 0044): bigger models and another family, same tiles as the service
+    "yolo26s-tiles640x2": ("models/yolo26s.pt", 1280, 640, True),
+    "yolo26m-tiles640x2": ("models/yolo26m.pt", 1280, 640, True),
+    "rtdetr-l-tiles640x2": ("models/rtdetr-l.pt", 1280, 640, True),
 }
 BATCH = 16
 
 
-def detect(name: str, files: list[str], device: str = "0") -> dict:
+def service_config(cfg: dict) -> str:
+    """Name of the configuration above that runs like the service settings cfg (configs/detector.json)."""
+    for name, (weights, imgsz, tile, zones_only) in CONFIGS.items():
+        if (weights, imgsz, tile, zones_only) == (cfg["weights"], cfg["imgsz"], cfg["tile"], cfg["zones_only"]):
+            return name
+    raise KeyError(f"no evaluated configuration matches {cfg['weights']}, imgsz {cfg['imgsz']}, tile {cfg['tile']}")
+BATCH_BIG = 2          # bigger models: 16 tiles of 1 280 px overflow 8 GB of GPU memory and slow down tenfold
+
+
+def load_model(weights: str):
+    """YOLO, or RT-DETR (a transformer detector, same COCO classes) when the weights say so."""
+    from ultralytics import RTDETR, YOLO
+
+    return RTDETR(weights) if "rtdetr" in Path(weights).name else YOLO(weights)
+
+
+def detect(name: str, files: list[str], device: str = "0", model=None, quiet: bool = False) -> dict:
     """Person boxes for every image, whole image or by overlapping tiles."""
     from PIL import Image
-    from ultralytics import YOLO
 
     weights, imgsz, tile, zones_only = CONFIGS[name]
-    model = YOLO(weights)
+    model = model or load_model(weights)
     cams = load_zones(ZONES)
     out = {"config": name, "weights": weights, "imgsz": imgsz, "tile": tile, "zones_only": zones_only,
            "conf": CACHE_CONF, "images": {}}
@@ -62,8 +81,9 @@ def detect(name: str, files: list[str], device: str = "0") -> dict:
             if tile is not None and not zones_only and mostly_grey(crop):
                 continue
             crops.append((w, crop))
-        for k in range(0, len(crops), BATCH if zones_only else 1):
-            chunk = crops[k:k + (BATCH if zones_only else 1)]
+        batch = (BATCH if "yolo26n" in weights else BATCH_BIG) if zones_only else 1
+        for k in range(0, len(crops), batch):
+            chunk = crops[k:k + batch]
             results = model.predict([c for _, c in chunk], imgsz=imgsz, conf=CACHE_CONF, device=device, classes=[0],
                                     verbose=False)
             for ((x0, y0, x1, y1), _), r in zip(chunk, results):
@@ -74,7 +94,8 @@ def detect(name: str, files: list[str], device: str = "0") -> dict:
         if tile is not None:
             dets = nms(dets)
         out["images"][f] = [[round(v, 1) for v in d["box"]] + [round(d["conf"], 3)] for d in dets]
-        print(f"[{i}/{len(files)}] {f}: {len(dets)}", flush=True)
+        if not quiet:
+            print(f"[{i}/{len(files)}] {f}: {len(dets)}", flush=True)
     return out
 
 

@@ -45,3 +45,25 @@ def test_grey_tiles_are_skipped():
     half = Image.new("RGB", (64, 64), pa.GREY)
     half.paste((255, 255, 255), (0, 0, 64, 32))
     assert not pa.mostly_grey(half)
+
+
+def test_vectorised_nms_matches_the_pairwise_rule():
+    import random
+
+    from flowview.preannotate import iou, nms
+
+    def reference(dets, thr=0.5):
+        out = []
+        for d in sorted(dets, key=lambda d: -d["conf"]):
+            if all(o["cls"] != d["cls"] or iou(o["box"], d["box"]) < thr for o in out):
+                out.append(d)
+        return out
+
+    rnd = random.Random(7)
+    for _ in range(30):
+        dets = []
+        for _ in range(rnd.randint(0, 80)):
+            x, y = rnd.uniform(0, 200), rnd.uniform(0, 200)
+            w, h = rnd.uniform(5, 40), rnd.uniform(5, 40)
+            dets.append({"cls": rnd.choice([0, 0, 2]), "conf": round(rnd.uniform(0.05, 1), 2), "box": [x, y, x + w, y + h]})
+        assert nms(dets) == reference(dets)

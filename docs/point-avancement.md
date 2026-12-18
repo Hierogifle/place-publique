@@ -42,22 +42,25 @@ Chaque étape part d'une hypothèse, a une mesure, et se juge sur les seuils S1 
 | **Tuiles de 640 px agrandies deux fois, limitées aux zones** (étape 1.8) | Agrandir rend les skieurs lointains visibles | Le sous-comptage disparaît |
 | **Seuil de confiance par caméra**, réglé sur une moitié des images et jugé sur l'autre | Grizzly a des faux positifs propres à la caméra | Ce sont de **petits sapins isolés** sur la neige. Un seuil plus haut à Grizzly les écarte |
 | **S5 redéfini** (décision de Romuald, fiche 0041) | Au crépuscule, il y a de vrais skieurs | S5 compte maintenant les détections **en trop** par rapport au nombre vrai |
+| **YOLO26s au lieu de YOLO26n** (fiches 0044 et 0045) | Un modèle plus gros compte mieux sans réentraînement | Les petites scènes et les foules s'améliorent (S2 1,13 → 0,67, S4 9,4 % → 5,2 %) ; un cycle des 3 caméras tient en 142 s sur processeur |
 
-**Résultat final, sur la moitié test que le réglage n'a jamais vue :**
+**Résultat du service (YOLO26s, fiche 0045), sur la moitié test que le réglage n'a jamais vue,** avec l'intervalle de confiance à 95 % quand il est calculé :
 
 | S1 erreur médiane ≤ 20 % | S2 MAE ≤ 1,5 | S3 biais ±10 % | S4 forte affluence ≤ 25 % | S5 excès la nuit ≤ 0,5 |
 |---|---|---|---|---|
-| 10,1 % ✅ | 1,36 ✅ | +0,3 % ✅ | 13,5 % ✅ | 0,30 ✅ |
+| 6,2 % [4,8 ; 8,4] ✅ | 0,67 [0,20 ; 1,20] ✅ | −1,2 % ✅ | 5,2 % ✅ | 0,26 [0,04 ; 0,52] ✅ |
+
+Avec YOLO26n (fiches 0042 et 0043) : 8,1 %, 1,13, +0,8 %, 9,4 %, 0,22.
 
 ### 3.3 Le modèle tel qu'il est configuré (fiche technique)
 | Élément | Valeur |
 |---|---|
-| Modèle | YOLO26n (Ultralytics), pré-entraîné sur COCO, **sans fine-tuning** ; classe `person` |
+| Modèle | YOLO26s (Ultralytics), pré-entraîné sur COCO, **sans fine-tuning** ; classe `person`. YOLO26n jusqu'à la fiche 0045 |
 | Découpage | Tuiles de 640 px, chevauchement de 25 %, agrandies à 1 280 px. Seules les tuiles qui touchent une zone sont traitées |
 | Fusion des tuiles | Une boîte coupée par le bord d'une tuile est ignorée, puis les doublons sont fusionnés (NMS, IoU 0,5) |
-| Seuils de confiance | Arcabulle 0,15 · Grizzly 0,35 · Mont-Blanc 0,20 · 0,35 hors des heures d'exploitation (9 h 00 à 16 h 30) |
+| Seuils de confiance | Arcabulle 0,20 · Grizzly 0,15 · Mont-Blanc 0,15 · 0,25 hors des heures d'exploitation (9 h 00 à 16 h 30), fiche 0045 |
 | Règle de comptage | Pieds de la boîte (bas-centre) dans une zone |
-| Coût (GPU RTX 5060, modèle chargé) | 5,4 s par image à Arcabulle ; environ 2,5 s à Grizzly et Mont-Blanc |
+| Coût (processeur i7-13620H, 8 threads, chemin du service) | Un cycle des 3 caméras en 142 s pour 300 s de budget (`notes_cpu.md`) |
 | Réglages | `configs/detector.json` |
 
 ### 3.4 Le service (palier 2)
@@ -85,7 +88,6 @@ Chaque étape part d'une hypothèse, a une mesure, et se juge sur les seuils S1 
 ## 4. Ce qu'on a oublié ou pas encore fait (vérifié dans le dépôt)
 | Oubli | Pourquoi c'est important |
 |---|---|
-| **MLflow n'est pas utilisé** | Le sujet l'exige dès qu'on compare des modèles. On a comparé 4 configurations sans l'enregistrer |
 | **`conformite.md` absent** | Exigé au palier 3 : RGPD, AI Act, privacy by design, licence AGPL-3.0 d'Ultralytics et alternative permissive |
 | **`architecture.md` absent** | Exigé au palier 3 : production, dérive, ré-entraînement |
 | **Auteurs de la veille non indiqués** | Chacun doit rédiger et défendre au moins 2 questions. La veille v1 (Q1 à Q8) est rédigée, mais la colonne « Auteur » dit « à fixer » |
@@ -117,7 +119,7 @@ Chaque étape part d'une hypothèse, a une mesure, et se juge sur les seuils S1 
      - distance entre les pieds détectés et le point vrai ;
      - **carte de chaleur des faux positifs et des oubliés**.
    - **Robustesse :** erreur selon le moment, la météo, l'affluence et la caméra.
-3. **MLflow :** enregistrer chaque configuration (paramètres, S1 à S5, temps de calcul) pour montrer la comparaison.
+3. ✅ **Fait le 2026-12-15 (fiche 0044) :** MLflow, avec 7 configurations comparées dans le notebook 03 (comptage, mAP, temps sur carte graphique et sur processeur), et `notes_cpu.md`. Romuald a choisi YOLO26s pour le service (fiche 0045).
 4. **`conformite.md` et `architecture.md`.**
 5. **Veille :** chacun signe au moins 2 questions ; Q4 v2 décrit ce qui a été construit ; Q2 reçoit nos vrais chiffres.
 6. **Règle de conservation des images**, par exemple : seulement la dernière image par caméra et les comptes.
@@ -134,7 +136,7 @@ Chaque étape part d'une hypothèse, a une mesure, et se juge sur les seuils S1 
    - zones, boîtes et compte par zone affichables ou masquables ;
    - un clic sur une zone donne son détail.
    - Elle permet de contrôler à l'œil que chaque boîte est sur une personne.
-4. **Modèle plus gros, sans entraînement :** essayer YOLO26s et m sur la même méthode (moitié réglage, moitié test). C'est probablement le plus gros gain restant ; le coût est à mesurer.
+4. ✅ **Modèle plus gros, sans entraînement :** fait (fiches 0044 et 0045). YOLO26s est en service ; YOLO26m compte mieux mais dépasse le budget sur processeur.
 5. **Validation terrain :** quelques jours sur les webcams en direct, comptés sur un échantillon et jamais utilisés pour régler.
 
 ### Priorité 3 · Le projet vitrine (LinkedIn, stations)

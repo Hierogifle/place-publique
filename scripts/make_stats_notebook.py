@@ -7,7 +7,7 @@ md("""# 02 · Statistiques : le comptage tient-il, où, et pourquoi ? (étape 1.
 
 Le notebook 01 dit si le modèle passe les seuils. Celui-ci dit **avec quelle certitude**, **où** il se trompe et **pourquoi**.
 
-- **Réglages :** ceux du service. Tuiles de 640 px agrandies deux fois, un seuil par caméra (`configs/detector.json`), zones v3.1 sans G3 (fiches 0041 et 0042).
+- **Réglages :** ceux du service des étapes 1.8 à 1.10, avec **YOLO26n**. Tuiles de 640 px agrandies deux fois, un seuil par caméra (fixés dans `flowview/study.py`), zones v3.1 sans G3 (fiches 0041 et 0042). Depuis la fiche 0045, le service compte avec YOLO26s : le notebook 03 compare les deux modèles.
 - **Images :** la **moitié test** de la fiche 0041, jamais vue par le réglage. Elle compte 109 images : 86 de jour (71 à au moins 5 personnes, 15 en dessous) et 23 hors des heures d'exploitation. Les comparaisons point par point portent sur la séance B, la seule annotée personne par personne.
 - **Incertitude :** chaque chiffre a son intervalle de confiance à 95 %, calculé par bootstrap sur 2 000 tirages d'images, avec une graine fixe. C'est la règle de `docs/evaluation.md`.
 - **Tests :** rangs (Wilcoxon, Kruskal-Wallis), p-valeurs par permutation ou par approximation normale, correction de Holm quand on teste plusieurs choses à la fois. Tout est codé dans `flowview/stats.py`, sans scipy, et testé dans `tests/test_stats.py`.
@@ -40,7 +40,7 @@ big, small, high = day[day.vrai >= 5], day[day.vrai < 5], day[(day.vrai >= 5) & 
 night = img[~img.jour]
 print(f"Moitié test : {len(img)} images, {len(day)} de jour ({len(big)} à ≥ 5 personnes, {len(small)} en dessous, "
       f"{len(high)} en forte affluence), {len(night)} hors exploitation")
-print("Seuils du service :", s["conf"], "hors exploitation :", s["conf_off"])"""),
+print("Seuils de YOLO26n :", s["conf"], "hors exploitation :", s["conf_off"])"""),
 
 md("## 1. Les cinq seuils, avec leur incertitude"),
 code("""rows = [
@@ -144,7 +144,7 @@ Le second test porte sur le seuil de Grizzly, passé de 0,35 à 0,25 (fiche 0042
 md("## 5. Par zone"),
 code("""zt = study.zones(s, test)
 zt = zt[zt.jour]
-status = {z["id"]: z.get("status") for c in s["cams"].values() for z in c["zones"]}
+status = {z: r["status"] for z, r in study.zone_status(s, study.STUDIED, s["conf"]).items()}   # YOLO26n (ADR 0042), not the zones file
 names = {z["id"]: z["name"].split(" : ")[0] for c in s["cams"].values() for z in c["zones"]}
 out = []
 for z, d in zt.groupby("zone", sort=False):
@@ -165,7 +165,7 @@ code("""def plan(ax, short, color_of=None, label=True):
     colors = {"comptée": "#4f8a5b", "tendance": "#d49a2a", "retirée": "#9a948c"}
     for z in cam["zones"]:
         poly = np.array(z["polygon"] + [z["polygon"][0]], float)
-        st = z.get("status", "comptée")
+        st = status[z["id"]]
         ax.fill(poly[:, 0] / w, poly[:, 1] / h, color=(color_of or colors)[st], alpha=.18 if color_of is None else 0, lw=0)
         ax.plot(poly[:, 0] / w, poly[:, 1] / h, color=colors[st] if color_of is None else MUTED, lw=1)
     if label:

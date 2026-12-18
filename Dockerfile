@@ -22,8 +22,8 @@ COPY app/ app/
 COPY configs/ configs/
 COPY scripts/replay.py scripts/replay.py
 
-# The detector weights are fetched once, at build time, from the official Ultralytics release
-RUN mkdir -p models && python -c "from ultralytics import YOLO; YOLO('models/yolo26n.pt')"
+# The detector weights (YOLO26s, ADR 0045) are fetched once, at build time, from the official Ultralytics release
+RUN mkdir -p models && python -c "from ultralytics import YOLO; YOLO('models/yolo26s.pt')"
 
 RUN useradd --create-home flowview && mkdir -p /data && chown flowview /data
 USER flowview
