@@ -19,9 +19,8 @@ let DATA = JSON.parse(document.getElementById("station-data").textContent);
 let SITES = DATA.sites;
 const VILLAGES = [["Arc 1600", 6.7946, 45.5941], ["Arc 1800", 6.7788, 45.5734], ["Arc 1950", 6.8276, 45.5724], ["Arc 2000", 6.8323, 45.5721]];
 const COLORS = { alert: 0xc8342a, below: 0x2f7d8c, nd: 0x6f8595, ok: 0x4b6273, live: 0x4b6273 };
-const START = 8 * 60, END = 18 * 60;
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-let current = (SITES.find(s => s.state === "alert") || SITES[0] || {}).id, mode = "follow", sector = "all", viewer = null, viewerFor = null;
+let current = null, viewer = null, viewerFor = null;      // no camera shown until one is clicked
 
 const fmt = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const hm = t => t ? new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "";
@@ -29,33 +28,39 @@ const nb = v => Math.round(v).toLocaleString("fr-FR");
 const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const STATUS = { alert: "Au-dessus de la normale", below: "En dessous de la normale", ok: "Dans la normale", nd: "Pas de donnée", live: "En direct" };
 const people = n => `${nb(n)} personne${n > 1 ? "s" : ""}`;
+/* the classes other than people, when the model gives some (configs/detector.json): " et 1 dameuse" */
+const othersOf = s => { const o = Object.entries(s.counts || {}).filter(([k, n]) => k !== "personne" && n); return o.length ? ` <small>et ${o.map(([k, n]) => `${nb(n)} ${esc(k)}`).join(", ")}</small>` : ""; };
 
 function fillPill(el, s) {
-  const st = s.state;
-  el.className = `pill ${st}` + (s.id === current ? " sel" : "") + (sector !== "all" && s.sector !== sector ? " dim" : "");
-  const v = st === "nd" ? "pas de donnée" : s.total === null ? "…" : people(s.total);
-  el.setAttribute("aria-label", `${s.name} : ${v}${st === "alert" ? ", au-dessus de la normale" : st === "below" ? ", en dessous de la normale" : ""}`);
-  el.innerHTML = `<i></i><b>${esc(s.name)}</b><span>${v}${s.kind === "live" ? " · direct" : ""}</span>`;
-  el.onclick = () => select(s.id, true);
+  const st = s.state, live = s.kind === "live";
+  el.className = `pill ${st} kind-${s.kind}` + (s.id === current ? " sel" : "");
+  const v = s.uncounted ? "non comptée" : st === "nd" ? "pas de donnée" : live ? `${people(s.tour && s.present != null ? s.present : s.total)}` : s.total === null ? "…" : people(s.total);
+  el.setAttribute("aria-label", `${live ? "Livecam" : "Webcam"} ${s.name} : ${v}${st === "alert" ? ", au-dessus de la normale" : st === "below" ? ", en dessous de la normale" : ""}`);
+  el.innerHTML = live ? `<span class="onair">DIRECT</span><b>${esc(s.name)}</b><span>${v}</span>`
+                      : `<i class="ph ph-camera" aria-hidden="true"></i><i></i><b>${esc(s.name)}</b><span>${v}</span>`;
 }
 
-/* the peak still to come today, from the forecast */
-function nextPeak(s) {
-  if (s.kind !== "cam") return null;
-  const ahead = (s.forecast || []).filter(f => f.normal !== null && f.m >= DATA.minute);
-  return ahead.length ? ahead.reduce((a, b) => (b.normal > a.normal ? b : a)) : null;
+/* the highest expected point of a forecast (the day's peak may already be past) */
+function dayPeak(list) {
+  const f = (list || []).filter(x => x.normal !== null);
+  return f.length ? f.reduce((a, b) => (b.normal > a.normal ? b : a)) : null;
 }
+/* the peak still to come today */
+function nextPeak(s) {
+  return s.kind === "cam" ? dayPeak((s.forecast || []).filter(f => f.m >= DATA.minute)) : null;
+}
+const peakWhen = p => `vers ${hhmm(p.m)}${p.m < DATA.minute ? ", déjà passé" : ""}`;
 
 /* ---------------- KPI strip ---------------- */
 function renderKpis() {
   const up = SITES.filter(s => s.state !== "nd" && s.total !== null);
-  const total = up.reduce((a, s) => a + s.total, 0);
-  const al = SITES.filter(s => s.state === "alert"), be = SITES.filter(s => s.state === "below"), nd = SITES.filter(s => s.state === "nd");
+  const total = up.reduce((a, s) => a + (s.kind === "live" && s.tour && s.present != null ? s.present : s.total), 0);
+  const al = SITES.filter(s => s.state === "alert"), be = SITES.filter(s => s.state === "below"), nd = SITES.filter(s => s.state === "nd" && !s.uncounted);
   const names = l => l.map(s => esc(s.name)).join(", ");
   document.getElementById("kpis").innerHTML =
     `<div class="kpi"><div class="t">Personnes comptées en ce moment</div><div class="v"><b>${nb(total)}</b><span>sur ${up.length} caméra${up.length > 1 ? "s" : ""} qui répond${up.length > 1 ? "ent" : ""}</span></div></div>` +
-    `<div class="kpi ${al.length ? "alert" : ""}"><div class="t">Au-dessus de la normale</div><div class="v"><b>${al.length}</b><span>${al.length ? names(al) : "aucune caméra"}</span></div></div>` +
-    `<div class="kpi ${be.length ? "below" : ""}"><div class="t">En dessous de la normale</div><div class="v"><b>${be.length}</b><span>${be.length ? names(be) : "aucune caméra"}</span></div></div>` +
+    `<div class="kpi ${al.length ? "alert" : ""}"><div class="t">Alerte : trop de monde</div><div class="v"><b>${al.length}</b><span>${al.length ? names(al) : "aucune caméra"}</span></div></div>` +
+    `<div class="kpi ${be.length ? "below" : ""}"><div class="t">Alerte : trop peu de monde</div><div class="v"><b>${be.length}</b><span>${be.length ? names(be) : "aucune caméra"}</span></div></div>` +
     `<div class="kpi"><div class="t">Caméras muettes</div><div class="v"><b>${nd.length}</b><span>${nd.length ? names(nd) : "toutes répondent"}</span></div></div>`;
 }
 
@@ -73,9 +78,9 @@ function events(s) {
   const pts = s.today;
   for (let i = pts.length - 1; i >= 0; i--) {
     const p = pts[i], prev = pts[i - 1];
-    if (i === pts.length - 1) out.push([p.m, p.status === "no_data" ? (p.rejected ? "Image mal assemblée : pas comptée." : "Pas de donnée.") : `${people(p.total)}${p.normal !== null ? `, d'habitude ${nb(p.normal)}` : ""}.`]);
-    else if (p.alert && !(prev && prev.alert)) out.push([p.m, `Passe au-dessus de la normale (${nb(p.total)} pour ${nb(p.normal)} d'habitude).`]);
-    else if (p.below && !(prev && prev.below)) out.push([p.m, `Passe en dessous de la normale (${nb(p.total)} pour ${nb(p.normal)} d'habitude).`]);
+    if (i === pts.length - 1) out.push([p.m, p.status === "no_data" ? (p.rejected ? "Image mal assemblée : pas comptée." : "Pas de donnée.") : `${people(p.total)}${p.normal !== null ? `, attendu ${nb(p.normal)}` : ""}.`]);
+    else if (p.alert && !(prev && prev.alert)) out.push([p.m, `Trop de monde : ${nb(p.total)} pour ${nb(p.normal)} attendu (plus de 2 écarts types au-dessus).`]);
+    else if (p.below && !(prev && prev.below)) out.push([p.m, `Trop peu : ${nb(p.total)} pour ${nb(p.normal)} attendu (plus de 2 écarts types en dessous).`]);
     else if (p.status === "no_data" && !(prev && prev.status === "no_data")) out.push([p.m, p.rejected ? "L'image arrive mal assemblée : elle n'est plus comptée." : "La caméra cesse de répondre."]);
     if (out.length >= 6) break;
   }
@@ -83,12 +88,24 @@ function events(s) {
   return out;
 }
 
+const mainEl = document.getElementById("main"), panelEl = document.getElementById("panel");
+function closePanel() {
+  if (viewer) viewer.destroy();
+  viewer = null; viewerFor = null; current = null;
+  panelEl.hidden = true; mainEl.classList.remove("open");
+  SITES.forEach(x => scene3.zones && scene3.zones[x.id] && fillPill(scene3.zones[x.id].pill, x));
+  if (scene3.ok) scene3.highlight(null);
+}
+document.getElementById("p-close").addEventListener("click", closePanel);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && current) closePanel(); });
+
 function renderPanel(s, fresh) {
   const st = s.state;
   document.getElementById("p-code").textContent = s.kind === "live" ? "Livecam vidéo, suivie en continu" : `Webcam, une image toutes les ${Math.round(s.interval_s / 60)} min`;
   const stEl = document.getElementById("p-status");
   stEl.className = "status " + st;
-  stEl.innerHTML = `<i></i>${st === "ok" && s.normal === null ? "Normale à venir" : STATUS[st]}`;
+  panelEl.hidden = false; mainEl.classList.add("open");
+  stEl.innerHTML = `<i></i>${s.uncounted ? "Non comptée" : st === "ok" && s.normal === null ? "Normale à venir" : STATUS[st]}`;
   document.getElementById("p-name").textContent = s.name;
   document.getElementById("p-where").textContent = s.where || "";
   const shot = document.getElementById("shot");
@@ -101,12 +118,12 @@ function renderPanel(s, fresh) {
   } else if (viewer && s.kind === "cam") viewer.set({ src: `/media/${encodeURIComponent(s.image)}`, boxes: s.boxes });
   const tag = document.getElementById("shot-tag");
   tag.textContent = s.kind === "live" ? (s.tour ? (s.moving ? "Caméra en mouvement : passages en pause" : "Caméra immobile : passages comptés") : "")
-    : s.image ? `Image ${s.image_t ? "prise à " + hm(s.image_t) : ""}${s.image_counted ? ` · ${people(s.total ?? 0)} dans les zones${s.boxes ? "" : " · cadres dessinés dans l'image (mesure ancienne)"}` : " · non comptée"}` : "";
+    : s.image ? `Image ${s.image_t ? "prise à " + hm(s.image_t) : ""}${s.image_counted ? ` · ${people(s.total ?? 0)} ${s.zones_key ? "dans les zones" : "dans l'image"}${s.boxes ? "" : " · cadres dessinés dans l'image (mesure ancienne)"}` : " · non comptée"}` : "";
   const facts = document.getElementById("facts"), voice = document.getElementById("voice");
   if (s.kind === "live") {
     const hour = s.minutes.filter(m => m.m >= DATA.minute - 60), top = hour.length ? Math.max(...hour.map(m => m.max)) : null;
     const vname = v => v.name || `vue ${v.id}`;
-    facts.innerHTML = `<div><div class="t">Personnes dans l'image</div><div class="v">${st === "nd" ? "—" : nb(s.total)}${s.view ? ` <small>${esc(vname(s.view))}</small>` : ""}</div></div>` +
+    facts.innerHTML = `<div><div class="t">Personnes dans l'image</div><div class="v">${st === "nd" ? "—" : nb(s.total)}${s.view ? ` <small>${esc(vname(s.view))}</small>` : ""}${st === "nd" ? "" : othersOf(s)}</div></div>` +
       (s.tour ? `<div><div class="t">Sur tout le tour</div><div class="v">${s.present === null || s.present === undefined ? "—" : nb(s.present)} <small>chaque vue une fois</small></div></div>`
               : `<div><div class="t">Au plus, cette dernière heure</div><div class="v">${top === null ? "—" : nb(top)}</div></div>`) +
       `<div><div class="t">Passages comptés</div><div class="v">${nb(s.passages)} <small>caméra immobile</small></div></div>` +
@@ -117,75 +134,149 @@ function renderPanel(s, fresh) {
                               : "Cette caméra fait le tour de ses vues. Chaque arrêt compte les personnes de la vue montrée ; une vue revue remplace son chiffre.")
       : "Rien à signaler.";
   } else {
-    const peak = nextPeak(s), cls = st === "alert" ? "alert" : st === "below" ? "below" : "";
-    facts.innerHTML = `<div><div class="t">Personnes dans les zones</div><div class="v ${cls}">${st === "nd" || s.total === null ? "?" : nb(s.total)}</div></div>` +
-      `<div><div class="t">D'habitude à cette heure</div><div class="v">${s.normal === null ? "à venir" : nb(s.normal)}${s.normal !== null ? ` <small>entre ${nb(s.low)} et ${nb(s.high)}</small>` : ""}</div></div>` +
-      `<div><div class="t">Pic prévu aujourd'hui</div><div class="v">${peak ? `${nb(peak.normal)} <small>vers ${fmt(peak.m).replace(":", " h ")}</small>` : "<small>pas encore assez de jours</small>"}</div></div>` +
+    const peak = s.kind === "cam" ? dayPeak(s.forecast) : null, cls = st === "alert" ? "alert" : st === "below" ? "below" : "";
+    facts.innerHTML = `<div><div class="t">Personnes ${s.zones_key ? "dans les zones" : "dans l'image"}</div><div class="v ${cls}">${st === "nd" || s.total === null ? "?" : nb(s.total) + othersOf(s)}</div></div>` +
+      `<div><div class="t">Attendu à cette heure</div><div class="v">${s.normal === null ? "à venir" : nb(s.normal)}${s.normal !== null ? ` <small>normal de ${nb(s.low)} à ${nb(s.high)}</small>` : ""}</div></div>` +
+      `<div><div class="t">Pic attendu aujourd'hui</div><div class="v">${peak ? `${nb(peak.normal)} <small>${peakWhen(peak)}</small>` : "<small>pas encore assez de jours</small>"}</div></div>` +
       `<div><div class="t">Dernière mesure</div><div class="v">${s.t ? hm(s.t) : "—"}</div></div>`;
-    voice.textContent = st === "nd" ? (s.error && s.error.startsWith("Image mal assemblée") ? `${s.error}. Ce chiffre ne serait pas fiable : nous ne le comptons pas.` : "La caméra ne répond pas. Je préfère vous dire que je ne sais pas plutôt que d'écrire zéro.")
-      : st === "alert" ? "Plus de monde que d'habitude à cette heure. Je préviendrais l'accueil."
-      : st === "below" ? "Moins de monde que d'habitude à cette heure : la remontée peut être allégée."
-      : s.normal === null ? "Pas encore assez de jours mesurés pour connaître la normale de cette heure." : "Rien à signaler, tout suit son cours.";
+    voice.textContent = s.uncounted ? `${s.error || "Caméra non comptée"}. Son image reste affichée, sans chiffre.` : st === "nd" ? (s.error && s.error.startsWith("Image mal assemblée") ? `${s.error}. Ce chiffre ne serait pas fiable : nous ne le comptons pas.` : "La caméra ne répond pas. Je préfère vous dire que je ne sais pas plutôt que d'écrire zéro.")
+      : st === "alert" ? "Trop de monde : plus de 2 écarts types au-dessus de l'attendu. Je préviendrais l'accueil."
+      : st === "below" ? "Trop peu de monde : plus de 2 écarts types en dessous de l'attendu. La remontée peut être allégée."
+      : s.normal === null ? "Pas encore d'attendu : il faut 3 jours comparables déjà mesurés à cette caméra." : "Rien à signaler, tout suit son cours.";
   }
-  document.getElementById("hist").innerHTML = events(s).map(([m, t]) => `<li><span>${fmt(m)}</span>${esc(t)}</li>`).join("") || "<li><span></span>Rien encore aujourd'hui.</li>";
+  document.getElementById("hist").innerHTML = events(s).map(([m, t]) => `<li><span>${hhmm(m)}</span>${esc(t)}</li>`).join("") || "<li><span></span>Rien encore aujourd'hui.</li>";
   const open = document.getElementById("p-open");
   open.href = s.kind === "live" ? `/live/${s.key}` : `/camera?cam=${s.cam_id}`;
-  open.textContent = s.kind === "live" ? "Ouvrir le direct" : "Ouvrir la fiche de la caméra";
+  open.textContent = s.kind === "live" ? "Ouvrir le direct en grand, avec le suivi" : "Ouvrir la fiche complète de la caméra";
 }
 
-/* ---------------- day timeline (the ridge) ---------------- */
-const X = m => ((m - START) / (END - START)) * 100;
-document.getElementById("hours").innerHTML = [8, 10, 12, 14, 16, 18].map(h => `<span style="left:${X(h * 60)}%">${h} h</span>`).join("");
+/* ---------------- the day: one chart per camera, one for the station (ADR 0058) ---------------- */
+const hhmm = m => DayChart.hhmm(Math.round(m));
+const stateOf = p => p.status === "no_data" ? "nd" : p.alert ? "alert" : p.below ? "below" : "ok";
+function measuredOf(s) {
+  return s.kind === "cam" ? s.today.map(p => ({ m: p.m, v: p.total, state: stateOf(p) }))
+                          : s.minutes.map(p => ({ m: p.m, v: p.max, state: "ok" }));
+}
+function milestonesOf(s) {
+  const H = DATA.hours || {}, st = H.station, c = s && (H.cameras || {})[s.name];
+  const out = c ? [{ m: c.open, label: `ouverture ${c.lift}` }, { m: c.last, label: "dernière montée" }]
+                : st ? [{ m: st.first_lift, label: "ouverture des remontées" }, { m: st.last_lift, label: "dernières montées" }] : [];
+  if (st) out.push({ m: st.slopes_closed, label: "pistes fermées" });
+  return out;
+}
+const dayLabel = () => { const d = new Date(DATA.now); return `${d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })} · ${DATA.day.label}${DATA.day.holiday ? " · " + DATA.day.holiday : ""}${DATA.day.off ? " : " + DATA.day.off : ""}`; };
+const KEY = `<span><i class="k-meas"></i>Mesuré</span><span><i class="k-exp"></i>Attendu (moyenne des jours comparables)</span><span><i class="k-band"></i>Normal (± 2 écarts types)</span><span><i class="k-alert"></i>Trop de monde</span><span><i class="k-below"></i>Trop peu</span>`;
+
 function renderDay(s) {
-  const svg = document.getElementById("ridge"), NS = "http://www.w3.org/2000/svg", W = 1000, H = 56;
-  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-  svg.innerHTML = "";
-  const add = (t, a) => { const n = document.createElementNS(NS, t); for (const k in a) n.setAttribute(k, a[k]); svg.appendChild(n); return n; };
-  const xm = m => Math.max(0, Math.min(W, (m - START) / (END - START) * W));
-  const fc = s.kind === "cam" ? s.forecast.filter(f => f.normal !== null) : [];
-  const act = s.kind === "cam" ? s.today.filter(p => p.m >= START && p.m <= END) : s.minutes.filter(p => p.m >= START && p.m <= END).map(p => ({ m: p.m, total: p.max, status: "ok" }));
-  const maxV = Math.max(5, ...fc.map(f => f.high ?? f.normal), ...act.map(p => p.total ?? 0)) * 1.15, yv = v => H - (v / maxV) * (H - 4);
-  const path = pts => pts.length ? `M${xm(pts[0][0])} ${H} ` + pts.map(([m, v]) => `L${xm(m)} ${yv(v)}`).join(" ") + ` L${xm(pts[pts.length - 1][0])} ${H} Z` : "";
-  if (fc.length) {
-    add("path", { d: path(fc.map(f => [f.m, f.high ?? f.normal])), fill: css("--normal"), opacity: .35 });
-    add("path", { d: path(fc.map(f => [f.m, f.normal])), fill: css("--normal"), opacity: .75 });
-  }
-  let run = [];
-  const flush = () => { if (run.length) add("path", { d: path(run), fill: css("--data") }); run = []; };
-  act.forEach(p => { if (p.status === "no_data" || p.total === null) { flush(); add("rect", { x: xm(p.m) - 3, y: 0, width: 6, height: H, fill: css("--mist") }); } else run.push([p.m, p.total]); });
-  flush();
-  act.forEach(p => { if (p.alert || p.below) add("circle", { cx: xm(p.m), cy: yv(p.total), r: 3, fill: p.alert ? css("--alert") : css("--below") }); });
-  const track = document.getElementById("track");
-  track.querySelectorAll(".ev, .nowline").forEach(e => e.remove());
-  const evs = [];
-  if (s.kind === "cam") {
-    s.today.forEach((p, i) => { const prev = s.today[i - 1];
-      if (p.alert && !(prev && prev.alert)) evs.push([p.m, "au-dessus", "alert"]);
-      else if (p.below && !(prev && prev.below)) evs.push([p.m, "en dessous", "below"]);
-      else if (p.status === "no_data" && !(prev && prev.status === "no_data")) evs.push([p.m, p.rejected ? "image mal assemblée" : "muette", ""]); });
-    const peak = nextPeak(s); if (peak) evs.push([peak.m, `pic prévu, ${nb(peak.normal)}`, "future"]);
-  }
-  track.insertAdjacentHTML("beforeend", (DATA.minute >= START && DATA.minute <= END ? `<div class="nowline" style="left:${X(DATA.minute)}%"></div>` : "") +
-    evs.slice(-5).map(([m, t, c], i) => `<div class="ev ${c}" style="left:${Math.max(4, Math.min(96, X(m)))}%;top:${i % 2 ? 46 : 18}px"><b>${fmt(m).replace(":", " h ")}</b><span class="lbl">${esc(t)}</span></div>`).join(""));
-  const d = new Date(DATA.now);
-  document.getElementById("day-now").innerHTML = `<b>${esc(s.name)}, aujourd'hui ${d.toLocaleDateString("fr-FR", { weekday: "long" })}</b><span>Il est ${d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", " h ")} · ${esc(DATA.day.label)}${DATA.day.holiday ? " · " + esc(DATA.day.holiday) : ""}${DATA.day.off ? " : " + esc(DATA.day.off) : ""}</span>` +
-    `<span class="key"><i class="k-data"></i>Aujourd'hui <i class="k-norm"></i>${s.kind === "cam" ? "Prévu (d'habitude)" : ""}</span>`;
+  DayChart.draw(document.getElementById("p-day"), {
+    measured: measuredOf(s), expected: s.kind === "cam" ? s.forecast : [], milestones: milestonesOf(s), now: DATA.minute, height: 190,
+    label: `Journée de ${s.name}, de 8 h à 20 h`,
+    noExpected: s.kind === "cam" ? "Attendu : il faut au moins 3 jours comparables déjà mesurés à cette caméra." : "Livecam : chaque minute, le plus de personnes vues dans l'image. Pas encore d'attendu.",
+  });
+  document.getElementById("day-title").textContent = `Aujourd'hui, ${dayLabel()}`;
+  document.getElementById("day-key").innerHTML = s.kind === "cam" ? KEY : `<span><i class="k-meas"></i>Le plus de personnes dans l'image, minute par minute</span>`;
 }
 
-/* ---------------- board ---------------- */
-function renderBoard() {
-  const cols = [["alert", "Au-dessus de la normale", s => s.state === "alert"], ["below", "En dessous de la normale", s => s.state === "below"],
-                ["ok", "Rien à signaler", s => s.state === "ok" || s.state === "live"], ["nd", "Pas de donnée", s => s.state === "nd"]];
-  document.getElementById("cols").innerHTML = cols.map(([k, t, f]) => {
-    const list = SITES.filter(s => f(s) && (sector === "all" || s.sector === sector));
-    return `<div class="colz ${k}"><h3><i></i>${t}<small>${list.length}</small></h3>` + (list.length ? list.map(s => {
-      const val = s.state === "nd" ? "pas de donnée" : s.total === null ? "…" : nb(s.total);
-      const sub = s.kind === "live" ? `livecam · ${s.moving ? "tourne" : "immobile"}` : s.normal === null ? "normale à venir" : `d'habitude ${nb(s.normal)}`;
-      return `<button type="button" class="zc ${s.state}" data-id="${s.id}" aria-current="${s.id === current}"><b>${esc(s.name)}</b><span class="n">${val}</span><span class="s">${esc(s.where || "")} · ${sub}</span></button>`;
-    }).join("") : `<p class="empty">Aucune caméra ici pour le moment.</p>`) + `</div>`;
-  }).join("");
-  document.querySelectorAll(".zc").forEach(b => b.addEventListener("click", () => select(b.dataset.id, true)));
+/* the station's day: the webcams added up, slot by slot, against what the same kind of day usually brings */
+function stationDay() {
+  const cams = SITES.filter(s => s.kind === "cam" && s.active);
+  const slots = [];
+  for (let m = DayChart.START; m <= DayChart.END; m += 15) slots.push(m);
+  const at = (s, m) => {                                  // the camera's last good count at most 45 min before m
+    let best = null;
+    for (const p of s.today) if (p.status === "ok" && p.total !== null && p.m <= m && m - p.m <= 45 && (!best || p.m > best.m)) best = p;
+    return best;
+  };
+  const withExp = cams.filter(s => (s.forecast || []).some(f => f.normal !== null));
+  const complete = withExp.length === cams.length && cams.length > 0;
+  const measured = [], expected = [];
+  for (const m of slots) {
+    if (complete) {
+      const fs = cams.map(s => s.forecast.find(f => f.m === m)).filter(f => f && f.normal !== null);
+      if (fs.length === cams.length) {
+        const n = fs.reduce((a, f) => a + f.normal, 0), sd = Math.sqrt(fs.reduce((a, f) => a + (f.sd || 0) ** 2, 0));
+        expected.push({ m, normal: n, sd, low: Math.max(0, n - 2 * sd), high: n + 2 * sd });
+      }
+    }
+    if (m > DATA.minute) continue;
+    const pts = cams.map(s => at(s, m)).filter(Boolean);
+    if (!pts.length) continue;
+    const v = pts.reduce((a, p) => a + p.total, 0), e = expected.find(x => x.m === m);
+    measured.push({ m, v, n: pts.length, state: pts.length < cams.length ? "ok" : e && v > e.high && v - e.normal >= 5 ? "alert" : e && v < e.low && e.normal - v >= 5 ? "below" : "ok" });
+  }
+  return { cams, withExp, complete, measured, expected };
 }
+
+function renderSteer() {
+  const sd = stationDay(), H = DATA.hours || {};
+  document.getElementById("st-day").textContent = `${dayLabel()}${H.station ? ` · remontées de ${hhmm(H.station.first_lift)} à ${hhmm(H.station.last_lift)}, pistes fermées à ${hhmm(H.station.slopes_closed)}` : ""}`;
+  DayChart.draw(document.getElementById("st-chart"), {
+    measured: sd.measured, expected: sd.expected, milestones: milestonesOf(null), now: DATA.minute, height: 240,
+    label: "Journée de la station : personnes comptées sur les webcams, de 8 h à 20 h",
+    noExpected: `Attendu de la station : il manque l'historique de ${sd.cams.length - sd.withExp.length} webcam${sd.cams.length - sd.withExp.length > 1 ? "s" : ""} sur ${sd.cams.length} (${sd.cams.filter(s => !sd.withExp.includes(s)).map(s => s.name).join(", ")}).`,
+  });
+  document.getElementById("st-key").innerHTML = KEY;
+  const last = sd.measured.slice(-1)[0], eNow = sd.expected.filter(e => e.m <= DATA.minute).slice(-1)[0];
+  const peak = dayPeak(sd.expected);
+  document.getElementById("st-figs").innerHTML =
+    `<div><span>Comptées sur les webcams</span><b>${last ? nb(last.v) : "—"}</b><small>${last ? `à ${hhmm(last.m)}, ${last.n} webcam${last.n > 1 ? "s" : ""}` : "pas encore de mesure"}</small></div>` +
+    `<div><span>Attendu à cette heure</span><b>${eNow ? nb(eNow.normal) : "—"}</b><small>${eNow ? `normal entre ${nb(eNow.low)} et ${nb(eNow.high)}` : "pas encore assez de jours"}</small></div>` +
+    `<div><span>Pic attendu de la journée</span><b>${peak ? nb(peak.normal) : "—"}</b><small>${peak ? peakWhen(peak) : "pas encore assez de jours"}</small></div>`;
+
+  // what needs a look now, most urgent first
+  const items = [];
+  for (const s of SITES) {
+    const where = `<button type="button" data-site="${s.id}">${esc(s.name)}</button>`;
+    if (s.state === "alert") items.push([0, "alert", `${where} : <b>${nb(s.total)}</b> personnes, attendu ${nb(s.normal)} (normal jusqu'à ${nb(s.high)}). Trop de monde : prévenir l'accueil, renforcer la remontée.`]);
+    else if (s.state === "below") items.push([1, "below", `${where} : <b>${nb(s.total)}</b> personnes, attendu ${nb(s.normal)} (normal à partir de ${nb(s.low)}). Presque personne : la remontée peut être allégée.`]);
+    else if (s.uncounted) { /* shown, never counted: nothing to watch */ }
+    else if (s.state === "nd") items.push([2, "nd", `${where} : ${s.error && s.error.startsWith("Image mal assemblée") ? "image mal assemblée, pas comptée" : s.kind === "live" ? (esc(s.error) || "le direct ne tourne pas") : "ne répond pas"}${s.t ? ` (dernière mesure ${hm(s.t)})` : ""}.`]);
+  }
+  if (H.station) {
+    const left = H.station.last_lift - DATA.minute;
+    if (left > 0 && left <= 60) items.push([3, "time", `Dernières montées dans ${left} min (${hhmm(H.station.last_lift)}) : la descente de fin de journée commence.`]);
+    else if (DATA.minute < H.station.first_lift) items.push([3, "time", `Ouverture des remontées à ${hhmm(H.station.first_lift)}.`]);
+  }
+  // only where the expected crowd still rises: a peak below the present level is no news
+  const soon = SITES.filter(s => s.kind === "cam" && s.normal !== null).map(s => [s, nextPeak(s)])
+    .filter(([s, p]) => p && p.m - DATA.minute <= 90 && p.normal - s.normal >= 2);
+  for (const [s, p] of soon) items.push([4, "peak", `<button type="button" data-site="${s.id}">${esc(s.name)}</button> : le monde attendu monte encore, environ ${nb(p.normal)} personnes vers ${hhmm(p.m)}.`]);
+  const noHist = SITES.filter(s => s.kind === "cam" && s.state !== "nd" && s.normal === null);
+  if (noHist.length) items.push([5, "info", `Pas encore d'attendu pour ${noHist.map(s => esc(s.name)).join(", ")} : il faut 3 jours comparables déjà mesurés.`]);
+  items.sort((a, b) => a[0] - b[0]);
+  const ICON = { alert: "ph-warning", below: "ph-arrow-down", nd: "ph-cloud-fog", time: "ph-clock", peak: "ph-trend-up", info: "ph-info" };
+  document.getElementById("st-alerts").innerHTML = items.length
+    ? items.map(([, c, h]) => `<li class="${c}"><i class="ph ${ICON[c]}" aria-hidden="true"></i><p>${h}</p></li>`).join("")
+    : `<li class="ok"><i class="ph ph-check-circle" aria-hidden="true"></i><p>Rien à signaler : toutes les caméras répondent et restent dans la normale.</p></li>`;
+
+  // camera by camera
+  const rows = SITES.slice().sort((a, b) => ({ alert: 0, below: 1, nd: 3 }[a.state] ?? 2) - ({ alert: 0, below: 1, nd: 3 }[b.state] ?? 2) || a.name.localeCompare(b.name));
+  document.getElementById("st-rows").innerHTML = rows.map(s => {
+    const live = s.kind === "live", now = s.state === "nd" ? null : live ? (s.tour && s.present != null ? s.present : s.total) : s.total;
+    const gap = !live && s.normal !== null && s.total !== null && s.sd ? (s.total - s.normal) / s.sd : null;
+    const top = live ? (s.minutes.length ? Math.max(...s.minutes.map(p => p.max)) : null) : (s.today.filter(p => p.total !== null).length ? Math.max(...s.today.filter(p => p.total !== null).map(p => p.total)) : null);
+    const pk = s.kind === "cam" ? dayPeak(s.forecast) : null;
+    return `<tr class="${s.state}">
+      <th scope="row"><button type="button" data-site="${s.id}"><i class="ph ${live ? "ph-video-camera" : "ph-camera"}" aria-hidden="true"></i>${esc(s.name)}</button><small>${live ? "livecam" : "webcam"}</small></th>
+      <td class="num">${now === null ? "—" : nb(now)}</td>
+      <td class="num">${live ? "<small>pas d'historique</small>" : s.normal === null ? "<small>à venir</small>" : `${nb(s.normal)} <small>${nb(s.low)}–${nb(s.high)}</small>`}</td>
+      <td><span class="badge ${s.state}">${s.state === "alert" ? `trop de monde${gap ? ` (+${gap.toFixed(1).replace(".", ",")} σ)` : ""}` : s.state === "below" ? `trop peu${gap ? ` (${gap.toFixed(1).replace(".", ",")} σ)` : ""}` : s.state === "nd" ? "pas de donnée" : live ? "en direct" : s.normal === null ? "normale à venir" : "normal"}</span></td>
+      <td class="num">${pk ? `${nb(pk.normal)} <small>${peakWhen(pk)}</small>` : "<small>—</small>"}</td>
+      <td class="num">${top === null ? "—" : nb(top)}</td>
+      <td class="num"><small>${live ? (s.state === "nd" ? "—" : "en continu") : s.t ? hm(s.t) : "—"}</small></td>
+      <td class="spark" data-spark="${s.id}"></td></tr>`;
+  }).join("");
+  for (const td of document.querySelectorAll("[data-spark]")) {
+    const s = SITES.find(x => x.id === td.dataset.spark);
+    DayChart.draw(td, { measured: measuredOf(s), expected: s.kind === "cam" ? s.forecast : [], milestones: [], now: DATA.minute, height: 40, compact: true, label: `Journée de ${s.name}, de 8 h à 20 h` });
+  }
+}
+document.getElementById("steer").addEventListener("click", e => {
+  const b = e.target.closest("[data-site]");
+  if (!b) return;
+  select(b.dataset.site, true);
+  document.getElementById("main").scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+});
 
 /* ---------------- 3D scale model ---------------- */
 const scene3 = { ok: false };
@@ -359,15 +450,20 @@ function buildScene() {
       body.castShadow = head.castShadow = true; g.add(body); g.add(head);
     }
     const wrap = document.createElement("div");
+    wrap.style.pointerEvents = "none";              // only the pill takes clicks; its stem never covers another pill
     wrap.innerHTML = `<button type="button" class="pill"></button><div class="stem"></div>`; fillPill(wrap.querySelector(".pill"), s);
-    wrap.querySelector(".pill").addEventListener("click", () => select(s.id, true));
+    const pillEl = wrap.querySelector(".pill");
+    // the 3D controls capture the pointer on pointerdown, and the click then never reaches the pill: stop it here
+    pillEl.addEventListener("pointerdown", e => e.stopPropagation());
+    pillEl.addEventListener("click", () => select(s.id, true));
     const lab = new CSS2DObject(wrap); lab.position.set(0, top + 2 + (s.labelLift || 0), 0); lab.center.set(.5, 1); g.add(lab);
     zones[s.id] = { g, pill: wrap.querySelector(".pill"), halo, center: new THREE.Vector3(x, top, z) };
   });
 
   // camera and controls
-  const target0 = new THREE.Vector3(toX(6.805), 80, toZ(45.567));
-  const offset0 = new THREE.Vector3(-430, 760, -930);
+  // the whole domain in view, with room above the far cameras (Varet, Grizzly) for their labels
+  const target0 = new THREE.Vector3(toX(6.808), 60, toZ(45.5615));
+  const offset0 = new THREE.Vector3(-470, 1020, -1010);
   camera.position.copy(target0).add(offset0);
   const controls = new OrbitControls(camera, labels.domElement);
   labels.domElement.style.pointerEvents = "auto";
@@ -390,7 +486,6 @@ function buildScene() {
     selTube.geometry.dispose();
     selTube.geometry = L ? new THREE.TubeGeometry(new THREE.LineCurve3(L[0], L[1]), 1, .45, 6) : new THREE.BufferGeometry();
   }
-  function dim(sec) { SITES.forEach(s => zones[s.id]?.pill.classList.toggle("dim", sec !== "all" && s.sector !== sec)); }
   document.getElementById("zin").addEventListener("click", () => flyTo(controls.target, camera.position.distanceTo(controls.target) * .72));
   document.getElementById("zout").addEventListener("click", () => flyTo(controls.target, Math.min(1700, camera.position.distanceTo(controls.target) * 1.35)));
   document.getElementById("home").addEventListener("click", () => { tween = null; const d = offset0.length(); flyTo(target0, d); });
@@ -406,9 +501,7 @@ function buildScene() {
     controls.update(); renderer.render(scene, camera); labels.render(scene, camera);
   });
 
-  const SECTORS = { "1600": [6.8107, 45.585], "1800": [6.790, 45.566], "2000": [6.830, 45.565], peisey: [6.792, 45.549] };
-  Object.assign(scene3, { ok: true, flyTo, highlight, dim, zones, center: id => zones[id] && zones[id].center,
-    sectorCenter: sec => SECTORS[sec] ? new THREE.Vector3(toX(SECTORS[sec][0]), yAt(...SECTORS[sec]), toZ(SECTORS[sec][1])) : target0, controls });
+  Object.assign(scene3, { ok: true, flyTo, highlight, zones, center: id => zones[id] && zones[id].center, controls });
 }
 
 /* ---------------- wiring ---------------- */
@@ -416,28 +509,19 @@ function select(id, fly) {
   const changed = id !== current;
   current = id; const s = SITES.find(x => x.id === id);
   if (!s) return;
-  renderPanel(s, changed); renderDay(s); renderBoard();
+  renderPanel(s, changed); renderDay(s);
   SITES.forEach(x => scene3.zones && scene3.zones[x.id] && fillPill(scene3.zones[x.id].pill, x));
   if (scene3.ok) { scene3.highlight(id); if (fly && scene3.center(id)) scene3.flyTo(scene3.center(id), 330); }
 }
-document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
-  mode = b.dataset.mode;
-  document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
-  if (mode === "alert") { const a = SITES.find(s => s.state === "alert") || SITES.find(s => s.state === "below"); if (a) select(a.id, true); }
-  if (mode === "prep") { const p = SITES.map(s => [s, nextPeak(s)]).filter(([, k]) => k).sort((a, b) => b[1].normal - a[1].normal)[0]; if (p) select(p[0].id, true); }
-}));
-document.getElementById("sector").addEventListener("change", e => {
-  sector = e.target.value; renderBoard();
-  if (scene3.ok) { scene3.dim(sector); scene3.flyTo(scene3.sectorCenter(sector), sector === "all" ? 950 : 520); }
-});
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => renderDay(SITES.find(x => x.id === current)));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { const s = SITES.find(x => x.id === current); if (s) renderDay(s); });
+const asked = new URLSearchParams(location.search).get("cam");      // /?cam=live-vagere opens that camera
 
 async function refresh() {
   try {
     const r = await fetch("/api/station");
     if (!r.ok) return;
     DATA = await r.json(); SITES = DATA.sites;
-    renderKpis(); renderBoard();
+    renderKpis(); renderSteer();
     SITES.forEach(x => scene3.zones && scene3.zones[x.id] && fillPill(scene3.zones[x.id].pill, x));
     const s = SITES.find(x => x.id === current);
     if (s) { renderPanel(s, false); renderDay(s); }
@@ -445,11 +529,11 @@ async function refresh() {
 }
 
 try { buildScene(); } catch (e) { console.warn(e); document.getElementById("scene").classList.add("nogl"); }
-renderKpis();
-if (current) select(current, false);
+renderKpis(); renderSteer();
+if (asked && SITES.some(s => s.id === asked)) select(asked, true);
 setInterval(refresh, 30000);
 setInterval(async () => {       // a livecam's people change by the second
   const s = SITES.find(x => x.id === current);
   if (!s || s.kind !== "live") return;
-  try { const r = await (await fetch(`/api/live/${s.key}`)).json(); Object.assign(s, { total: r.people, moving: r.moving, passages: r.forward + r.backward, present: r.present, view: r.view, views: r.views, groups: r.groups }); renderPanel(s, false); if (scene3.zones?.[s.id]) fillPill(scene3.zones[s.id].pill, s); } catch (e) { /* retry */ }
+  try { const r = await (await fetch(`/api/live/${s.key}`)).json(); Object.assign(s, { total: r.people, counts: r.classes || {}, moving: r.moving, passages: r.forward + r.backward, present: r.present, view: r.view, views: r.views, groups: r.groups }); renderPanel(s, false); if (scene3.zones?.[s.id]) fillPill(scene3.zones[s.id].pill, s); renderKpis(); } catch (e) { /* retry */ }
 }, 2000);

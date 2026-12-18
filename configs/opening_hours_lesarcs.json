@@ -1,0 +1,55 @@
+{
+  "_doc": "Opening hours of the lifts filmed by the cameras, read on lesarcs.com (Domaines et remontées mécaniques, list view, updated 17/12/2026 3:04) on 17/12/2026 (ADR 0058). They are the key moments of the day drawn on the charts: first lift up, last lift up, slopes closed. Times are local. They change during the season: read them again in February (longer days). The Vanoise Express is not in that list: its camera takes the station's hours.",
+  "source": "https://www.lesarcs.com/fr/guide-pratique-les-arcs/domaines-et-remontees-mecaniques",
+  "read_on": "2026-12-17",
+  "station": {
+    "first_lift": "09:00",
+    "last_lift": "16:25",
+    "slopes_closed": "17:00",
+    "note": "Lifts open between 9:00 and 9:15 (Aiguille Rouge cable car 9:45) and take their last skiers between 16:05 and 16:25; the slopes close between 16:50 and 17:10."
+  },
+  "lifts": {
+    "Arcabulle": {
+      "open": "09:05",
+      "last": "16:20"
+    },
+    "Grizzly": {
+      "open": "09:00",
+      "last": "16:25"
+    },
+    "Varet": {
+      "open": "09:15",
+      "last": "16:05"
+    },
+    "Arpette": {
+      "open": "09:10",
+      "last": "16:20"
+    },
+    "Aiguille Rouge": {
+      "open": "09:45",
+      "last": "15:35"
+    },
+    "Snow Park": {
+      "open": "09:15",
+      "last": "16:25"
+    },
+    "Vagère": {
+      "open": "09:00",
+      "last": "16:25"
+    },
+    "Lanchettes": {
+      "open": "09:05",
+      "last": "16:15"
+    }
+  },
+  "cameras": {
+    "Arcabulle": "Arcabulle",
+    "Grizzly": "Grizzly",
+    "Varet": "Varet",
+    "Arpette": "Arpette",
+    "Aiguille Rouge": "Aiguille Rouge",
+    "SnowPark": "Snow Park",
+    "Vagère": "Vagère",
+    "Arc 2000": "Lanchettes"
+  }
+}

@@ -81,7 +81,8 @@ def test_measure_counts_and_keeps_the_image(tmp_path):
     assert db.last_measure(con, cid)["captured_utc"] == "2026-01-10T09:05:00+00:00"
     # the people are kept as boxes, in fractions of the image, and the image itself stays clean: the page draws them
     boxes = db.last_image(con, cid)["boxes"]
-    assert len(boxes) == 4 and boxes[0] == [round(10 / 320, 4), round(10 / 80, 4), round(20 / 320, 4), 0.5, 0.9, None]
+    assert len(boxes) == 5 and boxes[0] == [round(10 / 320, 4), round(10 / 80, 4), round(20 / 320, 4), 0.5, 0.9, None]
+    assert boxes[4][-1] == "voiture"                          # another class counted: framed too, with its name
     assert Image.open(tmp_path / m["image"]).convert("L").getextrema() == (200, 200)
 
 
@@ -130,6 +131,23 @@ def test_a_doubled_image_gives_no_data_and_keeps_the_proof(tmp_path, monkeypatch
     assert first["status"] == "no_data" and first["error"].startswith(service.REJECTED)
     assert db.last_measure(con, cam["id"])["total"] is None and (tmp_path / first["image"]).exists()
     assert measure(con, FakeDetector(3), cam, tmp_path)["status"] == "ok"
+
+
+def test_only_a_panorama_can_be_called_badly_stitched():
+    from flowview.integrity import is_doubled
+    a = np.random.default_rng(0).integers(0, 256, (675, 1200)).astype(np.float32)        # one 16:9 shot
+    a[200:] = 0.5 * a[200:] + 0.5 * a[:-200]                  # the same pattern as a doubled panorama
+    assert is_doubled(Image.fromarray(a.astype(np.uint8))) == (False, 0.0, 0.0)          # SnowPark, 17/12 (ADR 0057)
+
+
+def test_a_repeat_far_down_a_panorama_is_its_layout_not_a_copy():
+    from flowview.integrity import is_doubled
+    a = np.random.default_rng(0).integers(0, 256, (300, 1200)).astype(np.float32)
+    near, far = a.copy(), a.copy()
+    near[108:] = 0.5 * a[108:] + 0.5 * a[:-108]               # copy 36 % lower, as on MTB-40: a real double
+    far[198:] = 0.5 * a[198:] + 0.5 * a[:-198]                # 66 % lower, where Arpette repeats its ridges (ADR 0052)
+    assert is_doubled(Image.fromarray(near.astype(np.uint8)).convert("RGB"))[0]
+    assert not is_doubled(Image.fromarray(far.astype(np.uint8)).convert("RGB"))[0]
 
 
 def test_doubled_image_test_stays_cheap_on_a_tall_narrow_image():
@@ -215,9 +233,9 @@ def test_images_are_erased_after_a_day_and_the_counts_stay(tmp_path):
 def test_alert_rule():
     assert normal_of([10, 12]) is None                   # not enough history
     assert normal_of([10, 12, 14]) == 12
-    assert is_alert(30, 12) and not is_alert(16, 12)     # 1.5 x and at least 5 more
-    assert not is_alert(3, 1)                            # 3 instead of 1 is not an alert
-    assert not is_alert(None, 12) and not is_alert(30, None)
+    assert is_alert(30, 12, 5) and not is_alert(22, 12, 5)   # more than 2 standard deviations above (ADR 0058)
+    assert not is_alert(4, 1, 1)                             # 4 instead of 1 is not an alert: under 5 people more
+    assert not is_alert(None, 12, 5) and not is_alert(30, None, None)
 
 
 def test_series_keeps_gaps(tmp_path):
@@ -282,7 +300,7 @@ def test_dashboard_names_the_kind_of_day(app, tmp_path):
     cid = db.add_camera(con, "Grizzly", "http://127.0.0.1:9/cam.jpg")
     for d in ("2027-02-08", "2027-02-09", "2027-02-10", "2027-02-15"):      # zone C off, then zones A and C
         db.add_measure(con, cid, "ok", total=30, fetched_utc=f"{d}T09:00:00+00:00")
-    page = html.unescape(app.test_client().get("/camera").get_data(as_text=True))
+    page = html.unescape(app.test_client().get(f"/camera?cam={cid}").get_data(as_text=True))
     assert "Vacances scolaires : zones A et C, Pays-Bas et Angleterre" in page
     assert "Comparé aux autres jours de vacances scolaires, à la même heure" in page
 
@@ -296,13 +314,14 @@ def test_usual_level_is_smoothed_and_has_a_band():
     # ten days with one measure at 10:00 (600 min): 10, 20, ..., 100
     days = {date(2027, 1, d): ([600], [10 * d]) for d in range(1, 11)}
     u = usual(days, 600)
-    assert u["days"] == 10 and u["normal"] == 55 and u["low"] == 15 and u["high"] == 95   # type 5 quantiles
+    assert u["days"] == 10 and u["normal"] == 55                           # the mean of the days (ADR 0058)
+    assert abs(u["sd"] - 30.28) < 0.01 and u["low"] == 0 and abs(u["high"] - 115.55) < 0.01   # mean + 2 sd
     assert usual(days, 600 + 31) is None                                   # nothing within 30 min
     assert usual({date(2027, 1, 1): ([600], [10]), date(2027, 1, 2): ([600], [10])}, 600) is None   # 2 days only
     # a day with many measures weighs as much as a day with one
     crowded = {date(2027, 1, 1): ([590, 595, 600, 605, 610], [100] * 5),
                date(2027, 1, 2): ([600], [10]), date(2027, 1, 3): ([600], [10])}
-    assert usual(crowded, 600)["normal"] == 10
+    assert round(usual(crowded, 600)["normal"], 6) == 40                             # (100 + 10 + 10) / 3
     # closer measures weigh more: 10 at the same minute, 90 twenty-five minutes away
     near = {date(2027, 1, d): ([600, 625], [10, 90]) for d in range(1, 4)}
     assert usual(near, 600)["normal"] < 50
@@ -420,9 +439,9 @@ def test_people_in_a_removed_zone_are_not_counted():
 
 def test_fewer_people_than_usual_is_said_too():
     from app.service import is_below
-    assert is_below(5, 12) and not is_below(9, 12)       # at most 2/3 of the normal and at least 5 fewer
-    assert not is_below(0, 3)                            # 0 instead of 3 is not worth a word
-    assert not is_below(None, 12) and not is_below(5, None)
+    assert is_below(5, 20, 3) and not is_below(15, 20, 3)    # more than 2 standard deviations below
+    assert not is_below(0, 3, 1)                             # 0 instead of 3 is not worth a word
+    assert not is_below(None, 12, 3) and not is_below(5, None, None)
 
 
 def test_forecast_gives_the_usual_day_slot_by_slot(tmp_path):
@@ -453,8 +472,163 @@ def test_home_is_the_station_in_3d_with_real_cameras(app):
     site = c.get("/api/station").get_json()["sites"][0]
     assert site["kind"] == "cam" and site["lnglat"] == [6.792144, 45.548214] and site["lift"] == "Grizzly"
     assert site["state"] == "below" and site["total"] == 3 and site["normal"] == 20      # 3 instead of 20
-    assert len(site["forecast"]) == 41 and site["forecast"][0]["m"] == 8 * 60           # every 15 min, 8:00 to 18:00
-    assert "Station 3D" in c.get("/camera").get_data(as_text=True)
+    assert len(site["forecast"]) == 49 and site["forecast"][0]["m"] == 8 * 60           # every 15 min, 8:00 to 20:00
+    assert "Station 3D" in c.get(f"/camera?cam={cid}").get_data(as_text=True)
+    for word in ("Préparer", "Alerter", "Secteur", "Ajouter"):                         # removed on 17/12 (ADR 0057)
+        assert word not in page
     zones = c.get("/api/zones/grizzly").get_json()["zones"]
     assert zones and all(0 <= x <= 1 and 0 <= y <= 1 for z in zones for part in z["parts"] for x, y in part)
     assert c.get("/api/zones/nowhere").status_code == 404
+
+
+def test_the_cameras_page_lets_you_choose_any_camera_of_the_station(tmp_path):
+    from app import create_app
+    from app.live import Live
+    from app.station import WEBCAMS
+    con = db.connect(tmp_path / "s.sqlite")
+    lives = [Live(con, None, source="rtsp://a/1", key="vagere", name="Vagère", tour=True),
+             Live(con, None, source="rtsp://b/1", key="varet", name="Varet")]
+    for lv in lives:
+        lv.start = lambda: None
+    app = create_app({"DB": tmp_path / "s.sqlite", "MEDIA": tmp_path / "m", "DETECTOR": FakeDetector(),
+                      "SCHEDULER": False, "STATION": True, "LIVES": lives})
+    c = app.test_client()
+    names = [cam["name"] for cam in db.cameras(con)]
+    assert names == [w["name"] for w in WEBCAMS] and len(names) == 7                  # all 7 webcams, once
+    old = db.add_camera(con, "Mont-Blanc", "https://www.trinum.com/ibox/FTPCam/les_arcs_tsd-mont-blanc.jpg")
+    con.execute("UPDATE cameras SET url = 'https://old/grizzly.jpg' WHERE name = 'Grizzly'")
+    con.commit()
+    create_app({"DB": tmp_path / "s.sqlite", "MEDIA": tmp_path / "m", "DETECTOR": FakeDetector(), "SCHEDULER": False,
+                "STATION": True, "LIVES": lives})
+    assert len(db.cameras(con)) == 8 and not db.camera(con, old)["active"]            # not twice; Mont-Blanc paused
+    assert "last-update" in next(x for x in db.cameras(con) if x["name"] == "Grizzly")["url"]   # the player's address
+    page = html.unescape(c.get("/camera").get_data(as_text=True))                      # the list, no camera forced
+    assert all(f"/camera?cam={cam['id']}" in page for cam in db.cameras(con) if cam["name"] != "Mont-Blanc")
+    assert "/live/vagere" in page and "/live/varet" in page and "Aiguille Rouge" in page and "Mont-Blanc" not in page
+    assert "Ajouter" not in page
+    assert c.get("/live/vagere/still.jpg").status_code == 404                         # no still before a frame
+    lives[0].thumb = b"jpeg"
+    r = c.get("/live/vagere/still.jpg")
+    assert r.status_code == 200 and r.data == b"jpeg" and r.mimetype == "image/jpeg"
+    site = next(s for s in c.get("/api/station").get_json()["sites"] if s["name"] == "Arpette")
+    assert site["lnglat"] == [6.811082, 45.572518] and site["zones_key"] is None       # whole image counted
+
+
+def test_an_uncalibrated_camera_needs_more_certainty_for_small_boxes():
+    from app.inference import count
+
+    class Peaks:
+        def detect(self, img, camera=None):
+            return [("personne", 0.85, [10, 10, 20, 70]),      # a skier near the camera, sure: kept
+                    ("personne", 0.30, [30, 10, 40, 22]),      # a far rock, small and unsure: dropped
+                    ("personne", 0.45, [50, 10, 55, 30]),      # small, fairly sure: still not enough
+                    ("personne", 0.55, [60, 10, 64, 30]),      # small and sure: kept
+                    ("personne", 0.30, [70, 0, 120, 79])]      # big but unsure (a rock edge): dropped
+
+    img = Image.new("RGB", (200, 80))
+    assert count(img, Peaks(), ["personne"], None, 0.25).counts["personne"] == 2          # Arpette, ADR 0058
+
+
+def test_the_key_moments_of_the_day_come_from_the_lift_hours_read_on_lesarcs_com():
+    from app.station import opening_hours
+    h = opening_hours()
+    assert h["station"]["first_lift"] == 9 * 60 and h["station"]["last_lift"] == 16 * 60 + 25
+    assert h["station"]["slopes_closed"] == 17 * 60
+    assert h["cameras"]["Grizzly"] == {"lift": "Grizzly", "open": 9 * 60, "last": 16 * 60 + 25}
+    assert h["cameras"]["SnowPark"]["lift"] == "Snow Park"
+    assert "Vanoise Express" not in h["cameras"]          # not on the lifts page: the station's hours apply
+
+
+def test_a_new_model_is_plugged_in_by_the_settings_alone(tmp_path, monkeypatch):
+    """A model trained on our labels (personne, then new classes): the settings name its weights, and its classes
+    are counted, stored with their name, framed on the webcams and in the live video, with nothing else to change."""
+    import sys
+    import types
+    import typing
+
+    import numpy as np
+
+    from app import inference, service
+    from app.live import Live, draw_result
+
+    class Boxes:
+        def __init__(self, rows):
+            self.xyxy, self.conf, self.cls = (types.SimpleNamespace(tolist=lambda c=c: c) for c in
+                                              ([r[0] for r in rows], [r[1] for r in rows], [r[2] for r in rows]))
+
+    class Model:                                   # what ultralytics.YOLO gives for weights trained on 3 classes
+        names: typing.ClassVar[dict] = {0: "personne", 1: "dameuse", 2: "motoneige"}
+        device = "cpu"
+
+        def __init__(self, weights):
+            self.weights = weights
+
+        def predict(self, img, classes=None, **kw):
+            rows = [([10, 10, 20, 40], 0.9, 0), ([100, 10, 160, 40], 0.7, 1), ([200, 10, 230, 30], 0.6, 2)]
+            return [types.SimpleNamespace(boxes=Boxes([r for r in rows if classes is None or r[2] in classes]))]
+
+    monkeypatch.setitem(sys.modules, "ultralytics", types.SimpleNamespace(YOLO=Model))
+    cfg = inference.settings() | {"weights": "models/new-3-classes.pt", "counted": ["personne", "dameuse", "motoneige"]}
+    del cfg["classes"]                             # the model's own names are the labels
+    monkeypatch.setattr(inference, "settings", lambda path=None: cfg)
+    det = inference.Detector(tile=0)
+    assert det.labels == ["personne", "dameuse", "motoneige"] and det._model.weights == "models/new-3-classes.pt"
+    assert inference.counted() == ["personne", "dameuse", "motoneige"]
+    assert sorted(label for label, _, _ in det.detect(Image.new("RGB", (320, 80)))) == ["dameuse", "motoneige", "personne"]
+    assert det.people(np.zeros((80, 320, 3), np.uint8)) == [(0.9, [10, 10, 20, 40])]   # the livecams follow people
+
+    # a webcam counts the new classes too, and keeps their boxes with their name
+    monkeypatch.setattr(service, "fetch", lambda *a, **k: (Image.new("RGB", (320, 80), (200, 200, 200)), None, 1, "s"))
+    con = db.connect(tmp_path / "n.sqlite")
+    cid = db.add_camera(con, "x", "http://example.com/cam.jpg")               # created for people only
+    m = measure(con, det, db.camera(con, cid), tmp_path)
+    assert m["counts"] == {"personne": 1, "dameuse": 1, "motoneige": 1} and m["total"] == 1
+    assert [b[6:] for b in db.last_image(con, cid)["boxes"]] == [[], ["dameuse"], ["motoneige"]]
+
+    # a livecam frames them in the video, dashed, as on the closest analysis
+    live = Live(None, det, "rtsp://cam/1")
+    people, others = live._detect(np.zeros((80, 320, 3), np.uint8))
+    assert people == [(0.9, (10, 10, 20, 40))] and [o[0] for o in others] == ["dameuse", "motoneige"]
+    frame = np.zeros((80, 320, 3), np.uint8)
+    out = draw_result(frame, {"no": 1, "w": 320, "tracks": [], "others": others}, 1)
+    assert out[10, 100:160].any() and not out[10, 100:160].all()             # a dashed top edge
+
+    # a model without a 'personne' class cannot be plugged in by mistake
+    Model.names = {0: "dameuse"}
+    with pytest.raises(ValueError, match="personne"):
+        _ = inference.Detector().labels
+
+
+def test_the_coco_settings_keep_counting_as_before():
+    from app import inference
+    cfg = inference.settings()
+    coco = {0: "person", 1: "bicycle", 2: "car", 5: "bus", 7: "truck", 15: "cat", 16: "dog", 17: "horse"}
+    assert inference.class_map(coco, cfg) == {0: "personne", 2: "voiture", 5: "bus", 7: "camion", 15: "animal",
+                                              16: "animal", 17: "animal"}
+    assert inference.counted(cfg) == ["personne"]                  # webcams count people only, as before
+    live = inference.Detector(live=True)
+    assert (live.tile, live.imgsz) == (0, 1920)                    # the livecams' settings come from the file too
+
+
+def test_an_uncounted_camera_keeps_its_image_but_never_runs_the_detector(tmp_path, monkeypatch):
+    """Vanoise Express films the valley from far away (Romuald, 18/12): its image is stored, no count, no false zero."""
+    from PIL import Image as PILImage
+
+    from app import db as appdb
+    from app import service as svc
+
+    con = appdb.connect(tmp_path / "t.db")
+    cid = appdb.add_camera(con, "Vanoise Express", "https://example.org/cam.jpg", "Peisey", None)
+    cam = next(c for c in appdb.cameras(con) if c["id"] == cid)
+    img = PILImage.new("RGB", (64, 32), "white")
+    monkeypatch.setattr(svc, "resolve", lambda url, allow_local=False: (url, None))
+    monkeypatch.setattr(svc, "fetch", lambda *a, **k: (img, None, 1, "sha-1"))
+
+    class NoDetector:
+        def __call__(self, *a, **k):
+            raise AssertionError("the detector must not run on an uncounted camera")
+
+    res = svc.measure(con, NoDetector(), cam, tmp_path / "media")
+    assert res["status"] == "no_data" and res["error"].startswith("Caméra non comptée")
+    assert (tmp_path / "media" / res["image"]).exists()
+    assert appdb.last_measure(con, cid)["total"] is None

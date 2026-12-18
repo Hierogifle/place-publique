@@ -2,7 +2,21 @@
 
 *Tenu à jour à chaque source ajoutée. ✅ vérifié (avec la date) · 🔎 à vérifier. **Aucune image brute n'est versionnée** (`.gitignore` : `data/raw/`, `data/captures/`, `data/reference/images/`) ; seuls les manifestes (fichier, source, date, licence, empreinte) le sont.*
 
-## 1. Caméras des Arcs (client de démonstration) : 6 webcams et 3 livecams
+## 1. Caméras des Arcs (client de démonstration) : 7 webcams et 3 livecams
+
+> **Mise à jour du 17/12/2026 ✅ (fiche [0057](decisions/0057-interface-refaite-toutes-les-cameras-direct-fluide.md)).** La page officielle liste 10 caméras.
+> - **7 webcams :** Aiguille Rouge, Varet, Arcabulle, Arpette, SnowPark, Grizzly, Vanoise Express.
+> - **3 livecams :** Vagère, Arc 2000, Varet.
+>
+> **Mont-Blanc** n'y figure plus ; son image est figée depuis le 20/11. Chaque webcam est lue sur son lecteur officiel `app.webcam-hd.com/lesarcs/<nom>` : arcabulle, grizzly, varet, arpette, aiguille, snowpark, vanoise.
+>
+> Positions des nouveaux marqueurs :
+> - Aiguille Rouge : 45.551646, 6.847782
+> - Arpette : 45.572518, 6.811082
+> - SnowPark : 45.548214, 6.792144 (même point que Grizzly 🔎)
+> - Vanoise Express : 45.551125, 6.763596
+>
+> Le relevé du 18/11 ci-dessous est gardé tel quel.
 
 Page officielle : <https://www.lesarcs.com/fr/livecams-et-webcams>, avec une **vue carte**. Relevé du 18/11/2026 ✅ : **9 caméras, 6 webcams (images fixes) et 3 livecams (vidéo)**. Les positions viennent des marqueurs de la vue carte (`map_markers` de la page). Chaque marqueur a été rattaché à sa caméra par l'identifiant présent sur la page de la caméra.
 
@@ -92,6 +106,7 @@ Objet : Demande d'autorisation, usage pédagogique d'images de vos webcams
 
 ## Sources consultées (17/11/2026)
 - Les Arcs, webcams : <https://www.lesarcs.com/fr/livecams-et-webcams> ; mentions légales : <https://www.lesarcs.com/fr/mentions-legales>
+- Les Arcs, horaires des remontées : <https://www.lesarcs.com/fr/guide-pratique-les-arcs/domaines-et-remontees-mecaniques>, vue liste, lue le 17/12/2026 ✅ (mise à jour du jour, 3 h 04) : ouverture et dernière montée de chaque remontée, rangées dans `configs/opening_hours_lesarcs.json` ; jalons des graphiques (fiche [0058](decisions/0058-pilotage-attendu-ecart-type-jalons-cadres-certitude.md)). Dates de saison 12/12/2026 au 24/04/2027 recoupées sur guide-ski.fr et skiinfo.fr 🔎.
 - Lecteur webcam-hd (archive) : <https://app.webcam-hd.com/lesarcs/arcabulle>
 - Roboflow Universe : <https://universe.roboflow.com/skitb/skier-detection>, <https://universe.roboflow.com/object-detection-rrer5/skiers-and-snowboarders>, <https://universe.roboflow.com/timondb01-gmail-com/ski-detection>
 - JHU-CROWD++ : <https://arxiv.org/abs/2004.03597>

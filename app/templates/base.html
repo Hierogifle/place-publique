@@ -11,11 +11,19 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/viewer.css') }}">
 <script src="{{ url_for('static', filename='js/viewer.js') }}" defer></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/daychart.css') }}">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4" crossorigin="anonymous" defer></script>
+<script src="{{ url_for('static', filename='js/daychart.js') }}" defer></script>
 </head>
 <body>
 <header class="top">
   <div class="brand"><b>FlowView</b><span>Les Arcs{% if now %} · {{ now.strftime('%d/%m %H:%M') }}{% endif %}</span></div>
   {% block summary %}{% endblock %}
+  {% set here = request.endpoint %}
+  <nav class="pages" aria-label="Pages">
+    <a href="{{ url_for('home') }}"{% if here == 'home' %} aria-current="page"{% endif %}>Station 3D</a>
+    <a href="{{ url_for('dashboard') }}"{% if here in ('dashboard', 'live_page') %} aria-current="page"{% endif %}>Caméras</a>
+  </nav>
 </header>
 {% block body %}{% endblock %}
 </body>

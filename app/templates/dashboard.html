@@ -2,13 +2,10 @@
 {% block title %}{{ cam.name }} · FlowView{% endblock %}
 {% block summary %}
 <div class="summary">
-  <a class="btn" href="{{ url_for('home') }}">Station 3D</a>
   {% if n_alert %}<span class="a">{{ n_alert }} site{{ 's' if n_alert > 1 }} au-dessus de la normale</span>{% endif %}
   {% if n_below %}<span class="b">{{ n_below }} site{{ 's' if n_below > 1 }} en dessous de la normale</span>{% endif %}
   {% if n_mute %}<span>{{ n_mute }} caméra{{ 's' if n_mute > 1 }} muette{{ 's' if n_mute > 1 }}</span>{% endif %}
   {% if not n_alert and not n_below and not n_mute %}<span>Rien à signaler</span>{% endif %}
-  <a class="btn" href="{{ url_for('live_page') }}">En direct</a>
-  <a class="btn" href="{{ url_for('new_camera') }}">Ajouter une caméra</a>
 </div>
 {% endblock %}
 {% block body %}
@@ -17,7 +14,7 @@
   <div class="col">
     <section class="card" aria-labelledby="cam-title">
       <div class="hero-h">
-        <div><h1 id="cam-title">{{ cam.name }}</h1><p>{{ cam.location or "Emplacement non renseigné" }} · une mesure toutes les {{ cam.interval_s }} s{% if not cam.active %} · en pause{% endif %}</p></div>
+        <div><a class="crumb" href="{{ url_for('dashboard') }}">← Toutes les caméras</a><h1 id="cam-title">{{ cam.name }}</h1><p>{{ cam.location or "Emplacement non renseigné" }} · une mesure toutes les {{ cam.interval_s }} s{% if not cam.active %} · en pause{% endif %}</p></div>
         <div class="tools">
           <form method="post" action="{{ url_for('measure_now', cam_id=cam.id) }}"><button class="btn" type="submit">Mesurer maintenant</button></form>
           <form method="post" action="{{ url_for('toggle', cam_id=cam.id) }}"><button class="btn" type="submit">{{ "Mettre en pause" if cam.active else "Reprendre" }}</button></form>
@@ -39,11 +36,12 @@
           {%- if last.holiday %} · {{ last.holiday }}, jour férié{% endif %}</b>
           <span>{% if last.basis == 'tous' %}Comparé à tous les jours : pas encore assez de {{ kinds[last.kind] }} mesurés{% elif last.basis %}Comparé aux autres {{ kinds[last.kind] }}, à la même heure{% else %}Comparé aux autres {{ kinds[last.kind] }} dès qu'il y en aura assez{% endif %}</span>
         </p>{% endif %}
-        <div class="fig"><small>Personnes dans les zones</small>
-          <div class="big">{% if not last %}…{% elif last.status == 'no_data' %}?{% else %}{{ last.total }}{% endif %}</div></div>
-        <div class="fig"><small>D'habitude à cette heure</small>
+        <div class="fig"><small>Personnes {{ 'dans les zones' if cam.zones_key else "dans l'image" }}</small>
+          <div class="big">{% if not last %}…{% elif last.status == 'no_data' %}?{% else %}{{ last.total }}{% endif %}</div>
+          {%- if last and last.status != 'no_data' and last.counts %}{% set others = [] %}{% for k, n in last.counts.items() if k != 'personne' and n %}{% set _ = others.append(n ~ ' ' ~ k) %}{% endfor %}{% if others %}<small class="range">et aussi {{ others | join(', ') }} (cadres en pointillés)</small>{% endif %}{% endif %}</div>
+        <div class="fig"><small>Attendu à cette heure</small>
           <div class="mid">{% if last and last.normal is not none %}{{ last.normal | round | int }}{% else %}à venir{% endif %}</div>
-          {%- if last and last.normal is not none %}<small class="range">entre {{ last.low | round | int }} et {{ last.high | round | int }}, 8 jours sur 10 ({{ last.days }} jours connus)</small>{% endif %}</div>
+          {%- if last and last.normal is not none %}<small class="range">normal de {{ last.low | round | int }} à {{ last.high | round | int }} (± 2 écarts types, {{ last.days }} jours comparables)</small>{% endif %}</div>
         <div>
           {% if cam.state == 'alert' %}<span class="pill">Au-dessus de la normale</span>
           {% elif cam.state == 'below' %}<span class="pill below">En dessous de la normale</span>
@@ -51,10 +49,11 @@
           <p class="voice">
           {%- if not last -%}La première mesure arrive.
           {%- elif cam.state == 'no_data' and (last.error or '').startswith('Image mal assemblée') -%}{{ last.error }}. Ce chiffre ne serait pas fiable : nous ne le comptons pas, et l'image reste visible 24 h.
+          {%- elif cam.state == 'no_data' and (last.error or '').startswith('Caméra non comptée') -%}{{ last.error }}. Son image reste affichée, sans chiffre.
           {%- elif cam.state == 'no_data' -%}La caméra ne répond pas. Nous réessayons toutes les {{ cam.interval_s }} s ; la dernière image connue reste affichée.
-          {%- elif cam.state == 'alert' -%}Plus de monde que d'habitude à cette heure. Je préviendrais l'accueil.
-          {%- elif cam.state == 'below' -%}Moins de monde que d'habitude à cette heure : la remontée peut être allégée.
-          {%- elif last.normal is none -%}Pas encore assez de mesures pour connaître la normale de cette heure.
+          {%- elif cam.state == 'alert' -%}Trop de monde : plus de 2 écarts types au-dessus de l'attendu. Je préviendrais l'accueil.
+          {%- elif cam.state == 'below' -%}Trop peu de monde : plus de 2 écarts types en dessous de l'attendu. La remontée peut être allégée.
+          {%- elif last.normal is none -%}Pas encore d'attendu : il faut 3 jours comparables déjà mesurés à cette caméra.
           {%- else -%}Rien à signaler, tout suit son cours.{%- endif -%}
           </p>
         </div>
@@ -62,9 +61,9 @@
     </section>
 
     <section class="card" aria-labelledby="day-title">
-      <div class="card-h"><h2 id="day-title">La journée vue de côté</h2><p>{{ cam.series | length }} mesures</p></div>
-      <div class="chart"><canvas id="day" aria-label="Personnes comptées à chaque mesure, normale de l'heure et trous sans donnée"></canvas></div>
-      <div class="legend"><span><i style="background:var(--data)"></i>Personnes comptées</span><span><i class="dash"></i>D'habitude à cette heure</span><span><i class="band"></i>8 jours sur 10</span><span><i style="background:var(--alert)"></i>Au-dessus de la normale</span><span><i style="background:var(--below)"></i>En dessous</span><span><i class="dash future"></i>Prévu pour la suite du jour</span><span><i style="background:var(--mist)"></i>Pas de donnée</span></div>
+      <div class="card-h"><h2 id="day-title">Aujourd'hui, de 8 h à 20 h</h2><p>cliquez la courbe pour revoir l'image d'une mesure</p></div>
+      <div id="day"></div>
+      <p class="dc-key"><span><i class="k-meas"></i>Mesuré</span><span><i class="k-exp"></i>Attendu (moyenne des jours comparables)</span><span><i class="k-band"></i>Normal (± 2 écarts types)</span><span><i class="k-alert"></i>Trop de monde</span><span><i class="k-below"></i>Trop peu</span></p>
     </section>
 
     <section class="card" aria-labelledby="strip-title">
@@ -73,7 +72,7 @@
         {% for c in cams %}
         <a class="thumb {{ c.state }}" href="{{ url_for('dashboard', cam=c.id) }}" {% if c.id == cam.id %}aria-current="true"{% endif %}>
           <div class="im" {% if c.shot %}style="background-image:url('{{ url_for('media_file', name=c.shot.image) }}')"{% endif %}></div>
-          <div class="t"><b>{{ c.name }}</b><span class="n">{% if not c.last %}…{% elif c.last.status == 'no_data' %}pas de donnée{% else %}{{ c.last.total }}{% endif %}</span></div>
+          <div class="t"><b>{{ c.name }}</b><span class="n">{% if not c.last %}…{% elif (c.last.error or '').startswith('Caméra non comptée') %}non comptée{% elif c.last.status == 'no_data' %}pas de donnée{% else %}{{ c.last.total }}{% endif %}</span></div>
         </a>
         {% endfor %}
       </div>
@@ -88,7 +87,7 @@
         <li class="{{ c.state }}"><a href="{{ url_for('dashboard', cam=c.id) }}" {% if c.id == cam.id %}aria-current="true"{% endif %}>
           <span class="nm">{{ c.name }}</span>
           <span class="v">{% if not l %}…{% elif l.status == 'no_data' %}?{% else %}{{ l.total }}{% endif %}</span>
-          <span class="s">{% if not l %}en attente{% elif l.status == 'no_data' %}pas de donnée depuis {{ l.t | local }}{% elif c.state == 'alert' %}au-dessus de la normale{% elif c.state == 'below' %}en dessous de la normale{% elif l.normal is none %}normale à venir{% else %}d'habitude {{ l.normal | round | int }}{% endif %}</span>
+          <span class="s">{% if not l %}en attente{% elif l.status == 'no_data' %}pas de donnée depuis {{ l.t | local }}{% elif c.state == 'alert' %}trop de monde{% elif c.state == 'below' %}trop peu{% elif l.normal is none %}normale à venir{% else %}attendu {{ l.normal | round | int }}{% endif %}</span>
           <span class="s" style="text-align:right">{{ l.t | local if l }}</span>
           {% if l and l.total is not none %}{% set top = [l.total, (l.normal or 0) * 1.6, 1] | max %}
           <span class="gauge"><span style="width:{{ (100 * l.total / top) | round }}%"></span>{% if l.normal %}<i style="left:{{ (100 * l.normal / top) | round }}%"></i>{% endif %}</span>{% endif %}
@@ -114,7 +113,6 @@
   </aside>
 </main>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
 const CAM = {{ cam.id }}, LAST = {{ (last.id if last else 0) }}, MEDIA = "{{ url_for('media_file', name='') }}";
 const SHOT = {{ {'src': url_for('media_file', name=cam.shot.image) if cam.shot else None, 'boxes': cam.shot.boxes if cam.shot else None} | tojson }};
@@ -137,7 +135,7 @@ function showMeasure(p) {
   if (!viewer) viewer = FlowViewer.attach(document.getElementById('viewer'), {zonesKey: {{ cam.zones_key | tojson }}});
   viewer.set({src: MEDIA + encodeURIComponent(p.image), boxes: p.boxes});
   document.getElementById('shot-none')?.remove();
-  when.textContent = `Image ${p.captured ? 'prise à ' + dmy(p.captured) + ', ' : ''}analysée à ${hhmm(p.t)} · ${rejected ? 'non comptée' : p.total + ' personnes'}`;
+  when.textContent = `Image ${p.captured ? 'prise à ' + dmy(p.captured) + ', ' : ''}analysée à ${hhmm(p.t)} · ${rejected ? 'non comptée' : p.total + ' personnes' + Object.entries(p.counts || {}).filter(([k, n]) => k !== 'personne' && n).map(([k, n]) => `, ${n} ${k}`).join('')}`;
   back.hidden = false; hint.hidden = !rejected; past = true;
   if (rejected) hint.textContent = p.error + '.';
 }
@@ -147,46 +145,29 @@ back.addEventListener('click', () => {
   hint.textContent = 'Cliquez sur la courbe pour revoir une image des dernières 24 h'; past = false;
   refresh();
 });
-const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const hhmm = t => new Date(t).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+const hhmm = t => new Date(t).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'});
+const HOURS = {{ hours | tojson }}, CAM_NAME = {{ cam.name | tojson }};
 let FORECAST = [];
-const fmtMin = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}:00`;
-function withForecast(s) {
-  // the rest of today, from the forecast: the usual level of earlier days of the same kind (dashed, no count yet)
-  const last = s[s.length - 1], now = new Date();
-  if (!last || new Date(last.t).toDateString() !== now.toDateString()) return s;
-  const lm = new Date(last.t).getHours() * 60 + new Date(last.t).getMinutes();
-  return s.concat(FORECAST.filter(f => f.m > lm && f.normal !== null).map(f => ({t: null, label: fmtMin(f.m), total: null, status: 'future', normal: f.normal, low: f.low, high: f.high, future: true})));
+const minuteOf = d => d.getHours() * 60 + d.getMinutes();
+function milestones() {
+  const st = HOURS.station, c = (HOURS.cameras || {})[CAM_NAME];
+  const out = c ? [{m: c.open, label: `ouverture ${c.lift}`}, {m: c.last, label: 'dernière montée'}]
+                : st ? [{m: st.first_lift, label: 'ouverture des remontées'}, {m: st.last_lift, label: 'dernières montées'}] : [];
+  if (st) out.push({m: st.slopes_closed, label: 'pistes fermées'});
+  return out;
 }
-function draw(s0) {
-  const s = withForecast(s0);
-  const max = Math.max(5, ...s.map(p => Math.max(p.total ?? 0, p.high ?? 0))) * 1.1;
-  const labels = s.map(p => p.label || hhmm(p.t));
-  const data = {labels, datasets: [
-    {type: 'bar', label: 'Pas de donnée', data: s.map(p => p.status === 'no_data' ? max : null), backgroundColor: css('--mist'), barPercentage: 1, categoryPercentage: 1, order: 3},
-    {type: 'line', label: 'Bas habituel', data: s.map(p => p.low), borderColor: 'transparent', pointRadius: 0, spanGaps: true, tension: .3, fill: false, order: 4},
-    {type: 'line', label: 'Haut habituel', data: s.map(p => p.high), borderColor: 'transparent', backgroundColor: css('--normal') + 'aa', pointRadius: 0, spanGaps: true, tension: .3, fill: '-1', order: 4},
-    {type: 'line', label: 'D\u2019habitude', data: s.map(p => p.future ? null : p.normal), borderColor: css('--data-2'), borderWidth: 1.5, borderDash: [4, 3], fill: false, pointRadius: 0, spanGaps: true, tension: .3, order: 2},
-    {type: 'line', label: 'Prévu', data: s.map((p, i) => p.future || (s[i + 1] && s[i + 1].future) ? p.normal : null), borderColor: css('--data'), borderWidth: 1.5, borderDash: [2, 4], fill: false, pointRadius: 0, spanGaps: true, tension: .3, order: 2},
-    {type: 'line', label: 'Personnes', data: s.map(p => p.total), borderColor: css('--data'), borderWidth: 2, fill: false, spanGaps: false, tension: .25, order: 1,
-      pointRadius: s.map(p => p.alert || p.below ? 4 : 0), pointBackgroundColor: s.map(p => p.below ? css('--below') : css('--alert')), pointBorderColor: s.map(p => p.below ? css('--below') : css('--alert')),
-      segment: {borderColor: c => s[c.p1DataIndex].alert ? css('--alert') : s[c.p1DataIndex].below ? css('--below') : css('--data')}},
-  ]};
-  const opts = {animation: false, maintainAspectRatio: false,
-    interaction: {mode: 'index', intersect: false},
-    plugins: {legend: {display: false}, tooltip: {filter: i => i.raw !== null && i.raw !== undefined && !i.dataset.label.endsWith('habituel'),
-      callbacks: {label: i => {
-        if (i.dataset.label === 'Pas de donnée') return 'Pas de donnée';
-        const p = s[i.dataIndex];
-        if (i.dataset.label.startsWith('D') && p.low !== null) return `${i.dataset.label} : ${Math.round(i.raw)} (entre ${Math.round(p.low)} et ${Math.round(p.high)})`;
-        return `${i.dataset.label} : ${Math.round(i.raw)}`; }}}},
-    onClick: (e, els) => { if (els.length && !window.daySeries[els[0].index].future) showMeasure(window.daySeries[els[0].index]); },
-    onHover: (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : 'default'; },
-    scales: {x: {ticks: {color: css('--muted'), maxTicksLimit: 8}, grid: {display: false}},
-             y: {beginAtZero: true, suggestedMax: max, ticks: {color: css('--muted')}, grid: {color: css('--line')}}}};
+function draw(s) {
+  // today only, from 8:00 to 20:00 (ADR 0058): each measure at the time its image was taken
   window.daySeries = s;
-  if (window.dayChart) { window.dayChart.data = data; window.dayChart.update(); }
-  else window.dayChart = new Chart(document.getElementById('day'), {data, options: opts});
+  const today = new Date().toDateString(), measured = [];
+  for (const p of s) {
+    const d = new Date(p.captured || p.t);
+    if (d.toDateString() !== today) continue;
+    measured.push({m: minuteOf(d), v: p.total, state: p.status === 'no_data' ? 'nd' : p.alert ? 'alert' : p.below ? 'below' : 'ok', ref: p});
+  }
+  DayChart.draw(document.getElementById('day'), {measured, expected: FORECAST, milestones: milestones(), now: minuteOf(new Date()), height: 260,
+    label: `Journée de ${CAM_NAME}, de 8 h à 20 h`, onPick: mp => showMeasure(mp.ref),
+    noExpected: 'Attendu : il faut au moins 3 jours comparables déjà mesurés à cette caméra.'});
 }
 async function refresh() {
   try {
@@ -196,8 +177,10 @@ async function refresh() {
     draw(s);
   } catch (e) { /* the page keeps the last drawing; the next tick retries */ }
 }
-draw({{ cam.series | tojson }});
-fetch(`/api/cameras/${CAM}/forecast`).then(r => r.json()).then(f => { FORECAST = f; draw(window.daySeries.filter(p => !p.future)); }).catch(() => {});
+document.addEventListener('DOMContentLoaded', () => {
+  draw({{ cam.series | tojson }});
+  fetch(`/api/cameras/${CAM}/forecast`).then(r => r.json()).then(f => { FORECAST = f; draw(window.daySeries); }).catch(() => {});
+});
 setInterval(refresh, 4000);
 </script>
 {% endblock %}

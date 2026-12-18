@@ -4,7 +4,38 @@
   "tile": 640,
   "imgsz": 1280,
   "zones_only": true,
-  "conf": {"default": 0.25, "arcabulle": 0.2, "grizzly": 0.15, "mont-blanc": 0.15},
+  "conf": {
+    "default": 0.25,
+    "arcabulle": 0.2,
+    "grizzly": 0.15,
+    "mont-blanc": 0.15
+  },
   "conf_off_hours": 0.25,
-  "operating_hours": ["09:00", "16:30"]
+  "_doc_uncalibrated": "Cameras without zones nor a tuned threshold (Varet, Arpette, Aiguille Rouge, SnowPark, Vanoise Express, ADR 0058): a small box (under small_px pixels high in the full image) needs small_conf, any other needs conf. Measured on the 216 reference images: recall 71 %, precision 83 %, against 82 % and 74 % at 0.25 everywhere; on Arpette (17/12, 10:28) 41 detections, mostly rocks, lone trees and piste poles, down to 4.",
+  "uncalibrated": {
+    "conf": 0.35,
+    "small_px": 40,
+    "small_conf": 0.5
+  },
+  "_doc_model": "The model is changed here alone, then the service restarted: weights, tile, imgsz, thresholds, classes, counted, live. classes: the model's class names (model.names) -> the label shown; without it, every class keeps its own name (a model trained on our labels: personne first, then the new classes). counted: the labels counted and framed on every camera, besides personne (without it: every label). live: the livecams' settings, over the others (whole frame at imgsz).",
+  "classes": {
+    "person": "personne",
+    "car": "voiture",
+    "truck": "camion",
+    "bus": "bus",
+    "cat": "animal",
+    "dog": "animal",
+    "horse": "animal"
+  },
+  "counted": [
+    "personne"
+  ],
+  "live": {
+    "tile": 0,
+    "imgsz": 1920
+  },
+  "operating_hours": [
+    "09:00",
+    "16:30"
+  ]
 }

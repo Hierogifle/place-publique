@@ -32,7 +32,7 @@
     --radius-card: 12px; --radius-ctl: 8px; --radius-chip: 6px;
     --shadow: 0 1px 2px rgba(42, 36, 32, .06), 0 8px 24px rgba(42, 36, 32, .06);
     --ease-out: cubic-bezier(.23, 1, .32, 1);
-    --z-scene-ui: 2; --z-labels: 3; --z-grain: 20;
+    --z-scene-ui: 4; --z-labels: 3; --z-grain: 20;
     --grain: none;
     color-scheme: light dark;
   }
@@ -228,10 +228,91 @@
   .day .key { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); margin-top: 4px; }
   .day .key i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
   .day .key .k-data { background: var(--data); } .day .key .k-norm { background: var(--normal); margin-left: 8px; }
-  @media (max-width: 1150px) { .cols { grid-template-columns: 1fr 1fr; } }
-  @media (max-width: 560px) { .cols { grid-template-columns: 1fr; } }
+  /* ---------- rework 17/12 (ADR 0057): pages nav, scene alone until a camera is chosen ---------- */
+  .head .pages { margin-left: auto; display: flex; gap: 6px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+  .head .pages a { display: inline-flex; align-items: center; gap: 7px; text-decoration: none; color: var(--muted); border-radius: 7px; padding: 7px 14px; font-size: 14px; font-weight: 500; transition: background-color .2s var(--ease-out), color .2s var(--ease-out); }
+  .head .pages a:hover { color: var(--ink); }
+  .head .pages a[aria-current="page"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+  .main { grid-template-columns: minmax(0, 1fr); }
+  .main.open { grid-template-columns: minmax(0, 1fr) 480px; }
+  .scene { height: calc(100vh - 210px); min-height: 520px; }
+  .panel[hidden] { display: none; }
+  .panel { max-height: calc(100vh - 210px); min-height: 520px; overflow: auto; }
+  .panel .top { position: relative; }
+  .panel .close { border: 0; background: var(--surface-2); color: var(--ink); width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; cursor: pointer; }
+  .panel .close:hover { background: var(--line); }
+  .panel .close:active { transform: scale(.95); }
+  .panel .status { margin-top: 8px; }
+  .scene .legend { align-items: center; top: auto; bottom: 12px; right: auto; max-width: calc(100% - 28px); }
+  .scene .credit { display: none; }
+  .scene .hint { top: auto; bottom: 12px; right: 14px; left: auto; font-size: 12.5px; padding: 6px 10px; }
+  @media (max-width: 1400px) { .scene .hint { display: none; } }
+  .legend .ph { font-size: 15px; margin-right: 5px; vertical-align: -2px; }
+  .legend i.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+  .legend .sep { width: 1px; height: 14px; background: #e3ded5; }
+  .pill .ph { font-size: 15px; color: #4b6273; }
+  .pill.kind-live { padding-left: 7px; }
+  .pill .onair { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .04em; color: #fff; background: #c8342a; border-radius: 4px; padding: 3px 5px; }
+  .pill .onair::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #fff; }
+  @media (prefers-reduced-motion: no-preference) { .pill .onair::before { animation: onair 1.6s ease-in-out infinite; } }
+  @keyframes onair { 50% { opacity: .25; } }
+  .pill.nd .onair { background: #6f8595; }
+  .dayc { margin: 12px 18px 0; border-top: 1px solid var(--line); padding-top: 10px; }
+  .dayc h3, .hist h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .dayc .track { height: 92px; }
+  .dayc .key { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+  .dayc .key i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .dayc .key .k-data { background: var(--data); } .dayc .key .k-norm { background: var(--normal); margin-left: 8px; }
+  .panel .open { margin-top: 6px; }
+  /* ---------- steering of the day, under the model (ADR 0058) ---------- */
+  .scene { height: calc(100vh - 300px); min-height: 480px; }
+  .panel { max-height: calc(100vh - 300px); min-height: 480px; }
+  .steer { display: grid; gap: 14px; }
+  .steer-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-top: 6px; }
+  .steer-head h2 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+  .steer-head p { margin: 0; color: var(--muted); font-size: 14px; }
+  .steer-top { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); gap: 14px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow); padding: 14px 18px; min-width: 0; }
+  .card h3 { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
+  .card h3 small { display: block; font-size: 12.5px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+  .st-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 8px; }
+  .st-figs div { border-left: 2px solid var(--line); padding-left: 10px; }
+  .st-figs span { display: block; font-size: 12.5px; color: var(--muted); }
+  .st-figs b { display: block; font-size: 26px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; }
+  .st-figs small { font-size: 12px; color: var(--muted); }
+  .st-alerts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .st-alerts li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: start; padding: 9px 10px; border-radius: 8px; background: var(--surface-2); font-size: 13.5px; line-height: 1.45; }
+  .st-alerts li p { margin: 0; }
+  .st-alerts li .ph { font-size: 18px; color: var(--data-2); margin-top: 1px; }
+  .st-alerts li.alert { background: var(--alert-soft); } .st-alerts li.alert .ph { color: var(--alert); }
+  .st-alerts li.below { background: var(--below-soft); } .st-alerts li.below .ph { color: var(--below); }
+  .st-alerts li.nd .ph { color: var(--muted); }
+  .steer button[data-site] { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--ink); cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; display: inline-flex; align-items: center; gap: 6px; }
+  .steer button[data-site]:hover { text-decoration-color: currentColor; }
+  .st-scroll { overflow-x: auto; }
+  .st-cams table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .st-cams th, .st-cams td { text-align: left; padding: 8px 10px; border-top: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
+  .st-cams thead th { border-top: 0; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+  .st-cams thead th small { display: block; font-weight: 400; }
+  .st-cams th[scope="row"] small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 22px; }
+  .st-cams .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .st-cams td small { color: var(--muted); font-size: 12px; }
+  .st-cams .spark { width: 260px; min-width: 200px; padding-top: 2px; padding-bottom: 2px; }
+  .st-cams .spark .dc-ylab, .st-cams .spark .dc-xlab { display: none; }
+  .badge { display: inline-block; font-size: 12.5px; font-weight: 500; border-radius: 999px; padding: 2px 9px; background: var(--surface-2); color: var(--data-2); }
+  .badge.alert { background: var(--alert-soft); color: var(--alert-strong); }
+  .badge.below { background: var(--below-soft); color: var(--below); }
+  .badge.nd { color: var(--muted); }
+  .badge.live { color: var(--data); }
+  tr.alert th button { color: var(--alert-strong); }
+  #p-day { margin-top: 2px; }
+  .panel .hist { flex-shrink: 0; }   /* the panel scrolls; the day's history must not be squeezed to a few pixels */
+  @media (max-width: 1150px) { .main.open { grid-template-columns: 1fr; } .panel { max-height: none; min-height: 0; } .scene { height: 520px; } .steer-top { grid-template-columns: 1fr; } }
 </style>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/viewer.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/daychart.css') }}">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4" crossorigin="anonymous"></script>
+<script src="{{ url_for('static', filename='js/daychart.js') }}"></script>
 <script src="{{ url_for('static', filename='js/viewer.js') }}"></script>
 <script src="{{ url_for('static', filename='js/arcs-data.js') }}"></script>
 </head>
@@ -240,69 +321,76 @@
   <header class="head">
     <div class="tile" aria-hidden="true"><i class="ph ph-mountains"></i></div>
     <h1>FlowView · Les Arcs<small>Domaine skiable · mesures réelles, mises à jour toutes les 30 s</small></h1>
-    <div class="right">
-      <label class="field">Secteur
-        <select id="sector">
-          <option value="all">Tous</option>
-          <option value="1600">Arc 1600</option>
-          <option value="1800">Arc 1800</option>
-          <option value="2000">Arc 1950 et 2000</option>
-          <option value="peisey">Peisey-Vallandry</option>
-        </select>
-      </label>
-      <div class="seg" role="group" aria-label="Moment de la journée">
-        <button type="button" data-mode="prep" aria-pressed="false" title="Aller à la caméra où le plus de monde est attendu">Préparer</button>
-        <button type="button" data-mode="follow" aria-pressed="true">Suivre</button>
-        <button type="button" data-mode="alert" aria-pressed="false" title="Aller à la première caméra hors de la normale">Alerter</button>
-      </div>
-      <nav aria-label="Autres pages"><a href="{{ url_for('dashboard') }}">Caméras</a><a href="{{ url_for('live_page') }}">En direct</a><a href="{{ url_for('new_camera') }}">Ajouter</a></nav>
-    </div>
+    <nav class="pages" aria-label="Pages"><a href="{{ url_for('home') }}" aria-current="page"><i class="ph ph-cube" aria-hidden="true"></i>Station 3D</a><a href="{{ url_for('dashboard') }}"><i class="ph ph-squares-four" aria-hidden="true"></i>Caméras</a></nav>
   </header>
 
   <section class="kpis" id="kpis" aria-label="Chiffres clés"></section>
 
-  <section class="main">
+  <section class="main" id="main">
     <div class="scene" id="scene">
       <canvas id="gl" aria-label="Maquette 3D du domaine des Arcs : glisser pour tourner, cliquer une caméra"></canvas>
       <div id="labels"></div>
-      <div class="legend" aria-hidden="true"><span><i style="background:#4b6273"></i>Dans la normale</span><span><i style="background:#c8342a"></i>Au-dessus</span><span><i style="background:#2f7d8c"></i>En dessous</span><span><i style="border:1.5px dashed #6f8595"></i>Pas de donnée</span></div>
+      <div class="legend" aria-hidden="true">
+        <span><i class="ph ph-video-camera"></i>Livecam, vidéo en direct</span><span><i class="ph ph-camera"></i>Webcam, une photo toutes les 5 min</span>
+        <span class="sep"></span>
+        <span><i class="dot" style="background:#4b6273"></i>Normal</span><span><i class="dot" style="background:#c8342a"></i>Au-dessus</span><span><i class="dot" style="background:#2f7d8c"></i>En dessous</span><span><i class="dot" style="border:1.5px dashed #6f8595"></i>Pas de donnée</span></div>
       <div class="ctrls">
         <button type="button" id="zin" aria-label="Zoomer"><i class="ph ph-plus"></i></button>
         <button type="button" id="zout" aria-label="Dézoomer"><i class="ph ph-minus"></i></button>
         <button type="button" id="home" aria-label="Revenir à la vue d'ensemble"><i class="ph ph-arrows-in-simple"></i></button>
       </div>
       <p class="credit">Relief : Terrarium (AWS) · Remontées et pistes : © OpenStreetMap (ODbL)</p>
-      <p class="hint">Glisser : tourner · Molette : zoom · Clic droit : déplacer · Clic sur une caméra : fiche</p>
-      <div class="fallback"><p>La maquette 3D n'a pas pu démarrer (WebGL indisponible).<br>Les caméras restent accessibles dans le suivi en bas de page.</p></div>
+      <p class="hint" id="hint">Cliquez une caméra pour voir son image et ses chiffres · Glisser : tourner · Molette : zoom</p>
+      <div class="fallback"><p>La maquette 3D n'a pas pu démarrer (WebGL indisponible).<br>Les caméras restent accessibles par la page Caméras.</p></div>
     </div>
 
-    <aside class="panel" aria-live="polite">
+    <aside class="panel" id="panel" aria-live="polite" hidden>
       <div class="top">
-        <div class="code"><span id="p-code"></span><span class="status" id="p-status"><i></i></span></div>
+        <div class="code"><span id="p-code"></span><button type="button" class="close" id="p-close" aria-label="Fermer la fiche"><i class="ph ph-x"></i></button></div>
         <h2 id="p-name"></h2>
         <p class="where" id="p-where"></p>
+        <span class="status" id="p-status"><i></i></span>
       </div>
       <div class="shot-wrap" id="shot"></div>
       <p class="shot-tag" id="shot-tag"></p>
       <div class="grid2" id="facts"></div>
       <p class="voice" id="voice"></p>
-      <div class="hist"><h3>Aujourd'hui</h3><ol id="hist"></ol></div>
-      <a class="open" id="p-open" href="#">Ouvrir la fiche</a>
+      <div class="dayc">
+        <h3 id="day-title">Aujourd'hui</h3>
+        <div id="p-day"></div>
+        <p class="dc-key" id="day-key"></p>
+      </div>
+      <div class="hist"><h3>Ce qui s'est passé</h3><ol id="hist"></ol></div>
+      <a class="open" id="p-open" href="#"></a>
     </aside>
   </section>
 
-  <section class="day" aria-label="La journée vue de côté : mesures du jour et prévision">
-    <div class="now" id="day-now"></div>
-    <div class="track" id="track">
-      <div class="hours" id="hours"></div>
-      <svg id="ridge" viewBox="0 0 1000 56" preserveAspectRatio="none" aria-hidden="true"></svg>
+  <section class="steer" id="steer" aria-labelledby="st-title">
+    <header class="steer-head">
+      <h2 id="st-title">Pilotage de la journée</h2>
+      <p id="st-day"></p>
+    </header>
+    <div class="steer-top">
+      <article class="card st-day">
+        <h3>Toute la station, de 8 h à 20 h <small>personnes comptées sur les 7 webcams, comparées aux jours du même type</small></h3>
+        <div class="st-figs" id="st-figs"></div>
+        <div id="st-chart"></div>
+        <p class="dc-key" id="st-key"></p>
+      </article>
+      <article class="card st-now">
+        <h3>À regarder maintenant</h3>
+        <ol class="st-alerts" id="st-alerts"></ol>
+      </article>
     </div>
-  </section>
-
-  <section class="board" aria-labelledby="b-title">
-    <h2 id="b-title">Suivi des caméras</h2>
-    <p>Chaque caméra change de colonne d'elle-même à chaque mesure. La normale compare aux jours du même type (semaine, week-end, vacances) à la même heure. Cliquez une carte pour la retrouver sur la maquette.</p>
-    <div class="cols" id="cols"></div>
+    <article class="card st-cams">
+      <h3>Caméra par caméra <small>cliquez un nom pour la voir sur la maquette</small></h3>
+      <div class="st-scroll">
+        <table>
+          <thead><tr><th scope="col">Caméra</th><th scope="col" class="num">Maintenant</th><th scope="col" class="num">Attendu à cette heure <small>et plage normale</small></th><th scope="col">État</th><th scope="col" class="num">Pic attendu</th><th scope="col" class="num">Plus haut aujourd'hui</th><th scope="col" class="num">Dernière image</th><th scope="col">Journée, 8 h → 20 h</th></tr></thead>
+          <tbody id="st-rows"></tbody>
+        </table>
+      </div>
+    </article>
   </section>
 
   <p class="credits">Maquette : relief réel des Arcs (tuiles Terrarium, AWS Open Data, rééchantillonnées), remontées et pistes © contributeurs OpenStreetMap (ODbL, extraites le 17/11/2026), arbres et bâtiments stylisés. Positions des caméras : vue carte de lesarcs.com. Rendu : three.js. Icônes : Phosphor.</p>
