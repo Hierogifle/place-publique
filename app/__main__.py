@@ -21,4 +21,4 @@ if __name__ == "__main__":
         application.run(host=host, port=port, debug=False, use_reloader=False)
     else:
         print(f"FlowView on http://{host}:{port}", flush=True)
-        serve(application, host=host, port=port, threads=8)
+        serve(application, host=host, port=port, threads=12)   # 3 video seats per livecam (app/live.py)

@@ -1,7 +1,7 @@
 # 0038 — Service du palier 2 : une application Flask, une base SQLite, une règle d'alerte
 
 - **Date :** 2026-12-14
-- **Statut :** Acceptée (l'architecture, la règle d'alerte et les réglages marqués « proposé par l'agent » restent à valider)
+- **Statut :** Acceptée (l'architecture, la règle d'alerte et les réglages marqués « proposé par l'agent » restent à valider) ; flou côté serveur remplacé par [0046](0046-images-de-la-journee-sans-flou.md)
 - **Décideurs :** Romuald
 - **Applique :** le palier 2 du [plan](../plan.md) et [design.md](../../.agents/design.md) § 4
 

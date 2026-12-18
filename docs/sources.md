@@ -23,7 +23,7 @@ Page officielle : <https://www.lesarcs.com/fr/livecams-et-webcams>, avec une **v
 | Arc 2000 | 45.570226, 6.831508 | `lesarcs.com/fr/livecams/livecam-arc-2000` | Front de neige d'Arc 2000 au pied des résidences, panneaux de pistes, zone piétonne ✅ (18/11) | **Bonne pour compter des piétons** ; candidate pour le mode direct |
 | Varet | 45.554962, 6.836826 | `lesarcs.com/fr/livecams/livecam-varet` | Même point que la webcam Varet (à 2 m près) ; dans le brouillard le 18/11 ✅ | À revoir par beau temps |
 
-Les livecams sont diffusées sur YouTube. Lire un live YouTube avec un outil tiers est probablement contraire aux conditions de YouTube 🔎 : la question est à trancher avant le mode direct.
+Les livecams sont diffusées sur YouTube. Lire un live YouTube avec un outil tiers est probablement contraire aux conditions de YouTube 🔎. Romuald l'assume pour ce projet d'école (fiche 0054) : Vagère et Arc 2000 sont lues avec yt-dlp, en 1080p. Le 16/12 au soir, les deux tournent sur leurs vues (immobiles 30 et 38 % du temps) : les passages ne sont comptés que caméra immobile.
 
 **Archive (relevé du 18/11/2026) ✅ :**
 - Les 6 webcams ont une archive quotidienne dans le lecteur officiel webcam-hd, avec environ une image toutes les 30 à 35 minutes.
@@ -65,7 +65,7 @@ Recherche du 18/11/2026 : **aucune archive vidéo publique de webcam de station 
 | **MOT17 / MOT20** (MOTChallenge) | Vidéos de piétons, scènes très chargées (gares, places), avec **pistes annotées** (identifiants d'une image à l'autre) ✅ | CC BY-NC-SA 3.0 selon un miroir 🔎 (à relire sur motchallenge.net) | Mesurer le suivi avec des métriques reconnues (HOTA, IDF1, MOTA) **sans annoter nous-mêmes** |
 | **Vidéos Pexels « ski lift queue », « ski resort »** | Plusieurs milliers d'extraits, dont des vues hautes et fixes de domaines skiables ✅ (vu le 18/11) | Licence Pexels : usage gratuit, pas de vente en l'état 🔎 (à relire) | **Notre contexte en vidéo, légalement** : on compte à la main les passages sur quelques extraits de 1 à 2 min |
 | SkiTB (Univ. Udine, WACV 2024) | 300 vidéos, un athlète suivi par vidéo ✅ | 🔎 | Peu utile : courses, pas des files |
-| Livecams Vagère et Arc 2000 (YouTube) | Direct, 720p ✅ | Conditions YouTube 🔎 | Mode direct à partir du 12/12, si la lecture est permise |
+| Livecams Vagère et Arc 2000 (YouTube) | Direct, 1080p ✅ | Conditions YouTube 🔎, assumées (fiche 0054) | Mode direct, branché le 16/12 |
 | Station ouverte avec un flux vidéo hors YouTube | À chercher 🔎 | 🔎 | Mode direct avant le 12/12 |
 
 ## 4. Brouillon de demande d'autorisation (non envoyé, gardé pour un usage hors école)

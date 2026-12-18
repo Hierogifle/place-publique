@@ -32,7 +32,7 @@ Chaque choix structurant du projet est consigné ici **au moment où il est pris
 | [0018](0018-pas-de-repartition.md) | 2026-11-17 | Pas de répartition par personne : Romuald porte l'essentiel du projet | Acceptée |
 | [0019](0019-socle-periodique-puis-temps-reel.md) | 2026-11-17 | Socle périodique d'abord, mode « direct » avec suivi ensuite | Acceptée |
 | [0020](0020-logo-refuge-eclaire.md) | 2026-11-17 | Logo « le refuge éclairé » (montagne et fenêtre unique) | Acceptée |
-| [0021](0021-webcams-usage-pedagogique-sans-autorisation.md) | 2026-11-18 | Images des webcams : usage pédagogique sans autorisation, avec garde-fous | Acceptée (garde-fou 2 modifié par 0024) |
+| [0021](0021-webcams-usage-pedagogique-sans-autorisation.md) | 2026-11-18 | Images des webcams : usage pédagogique sans autorisation, avec garde-fous | Acceptée (garde-fou 2 modifié par 0024) ; garde-fou 4 modifié par 0046 |
 | [0022](0022-jeu-de-reference-archive-des-arcs.md) | 2026-11-18 | Jeu de référence tiré de l'archive des Arcs (3 webcams) ; la vidéo vient après | Acceptée |
 | [0023](0023-tirage-stratifie-du-jeu-de-reference.md) | 2026-11-18 | Jeu de référence tiré au sort, par strates, avant de voir les images | Acceptée (quotas modifiés par 0025) |
 | [0024](0024-collecte-scriptee-adresses-du-lecteur.md) | 2026-11-18 | Collecte scriptée, limitée aux images que le lecteur officiel charge lui-même | Acceptée |
@@ -49,11 +49,25 @@ Chaque choix structurant du projet est consigné ici **au moment où il est pris
 | [0035](0035-double-comptage-10-images.md) | 2026-12-14 | 10 images comptées à l'aveugle par Romuald, contre la vérité terrain corrigée par l'agent | Acceptée |
 | [0036](0036-correction-de-la-seance-b-par-l-agent.md) | 2026-12-14 | Les 216 images de la séance B sont corrigées par l'agent (2e passe du modèle, pas de balayage visuel complet) | Acceptée (méthode proposée par l'agent) |
 | [0037](0037-controle-des-points-au-lieu-du-comptage-a-l-aveugle.md) | 2026-12-14 | Romuald contrôle les points de l'agent sur les 10 images tirées au sort, au lieu de les compter à l'aveugle ; modifie 0035 | Acceptée |
-| [0038](0038-service-du-palier-2.md) | 2026-12-14 | Service du palier 2 : Flask + APScheduler + SQLite, YOLO26n par tuiles, alerte à 1,5 × la normale et + 5 personnes | Acceptée (architecture proposée par l'agent) |
+| [0038](0038-service-du-palier-2.md) | 2026-12-14 | Service du palier 2 : Flask + APScheduler + SQLite, YOLO26n par tuiles, alerte à 1,5 × la normale et + 5 personnes | Acceptée (architecture proposée par l'agent) ; flou remplacé par 0046 |
 | [0039](0039-zones-en-plusieurs-morceaux-grisees-par-erreur.md) | 2026-12-14 | Des morceaux de zones grisés par erreur à la séance B ; comparaison sur ce qui a été annoté | Acceptée (correctif proposé par l'agent) |
 | [0040](0040-docker-et-script-de-demo.md) | 2026-12-15 | Le service en conteneur (CPU, profil `demo`) et la démo en une commande (`scripts/demo.py`) | Acceptée (réglages proposés par l'agent) |
 | [0041](0041-tuiles-agrandies-et-seuils-par-camera.md) | 2026-12-15 | Tuiles de 640 px agrandies et seuils par caméra (réglés sur une moitié, jugés sur l'autre) ; S5 mesuré en excès sur le nombre vrai | Acceptée pour S5 ; réglages proposés par l'agent (Grizzly modifié par 0042) |
 | [0042](0042-zones-v3-marge-et-statut-mesure.md) | 2026-12-15 | Zones v3 gardées, marge d'une personne, statut mesuré par zone (A2 en tendance, G3 retirée) ; seuil de Grizzly à 0,25 | Acceptée ; règles proposées par l'agent |
+| [0043](0043-statistiques-du-comptage.md) | 2026-12-15 | Statistiques du comptage : intervalles par bootstrap, tests de rangs, appariement hongrois (notebook 02) | Acceptée ; méthode proposée par l'agent |
+| [0044](0044-comparaison-des-modeles.md) | 2026-12-15 | Comparaison des modèles (YOLO26n/s/m, RT-DETR-l) : même protocole, mAP, coût sur processeur, MLflow ; notes_cpu.md | Acceptée ; modèle du service choisi dans 0045 |
+| [0045](0045-service-sur-yolo26s.md) | 2026-12-15 | Le service passe à YOLO26s : seuils réglés par caméra, statut des zones remesuré (A3 passe en tendance) | Acceptée (décision de Romuald) |
+| [0046](0046-images-de-la-journee-sans-flou.md) | 2026-12-15 | Images analysées gardées 24 h, sans flou : la station est responsable du traitement, FlowView son sous-traitant ; `conformite.md` | Acceptée (décisions de Romuald) |
+| [0047](0047-architecture-de-production.md) | 2026-12-16 | `architecture.md` : un boîtier par station, un centre commun ; la dérive déclenche un recomptage, seule une erreur mesurée déclenche un ré-entraînement | Acceptée (edge validé par Romuald ; le reste proposé par l'agent) |
+| [0048](0048-normale-par-type-de-jour.md) | 2026-12-16 | La normale compare un jour aux jours du même type (semaine, week-end et fériés, vacances scolaires en France, Belgique, Pays-Bas, Angleterre), lissée sur ±30 min, avec une fourchette « 8 jours sur 10 » | Acceptée (besoin de Romuald ; règles proposées par l'agent) |
+| [0049](0049-suivi-des-personnes-sur-video.md) | 2026-12-16 | Mode direct : chaque personne suivie le temps qu'elle est dans le champ, passages comptés sur une ligne, seuls les totaux par minute gardés | Acceptée (besoin de Romuald ; conception proposée par l'agent) |
+| [0050](0050-support-de-soutenance.md) | 2026-12-16 | Support de soutenance : 15 diapositives calées sur les 10 minutes de l'énoncé, aux couleurs de FlowView, chiffres mesurés seulement, sans image de webcam, notes d'orateur | Proposée par l'agent, à valider |
+| [0051](0051-source-pleine-resolution-du-lecteur.md) | 2026-12-16 | En direct, Arcabulle se mesure sur l'image pleine résolution du lecteur officiel (−71 % de biais à 600 px) ; Grizzly et Mont-Blanc restent à 600 px, mesurés suffisants | Appliquée par l'agent, à valider |
+| [0052](0052-image-mal-assemblee-pas-de-donnee.md) | 2026-12-16 | Une image mal assemblée (scène en double) donne « pas de donnée » : 0 image propre rejetée sur 299, les 2 réelles détectées, seuil 0,12 | Appliquée (accord de Romuald), seuil à valider |
+| [0053](0053-une-photo-comptee-une-fois.md) | 2026-12-16 | Une photo n'est comptée qu'une fois, quand la webcam en publie une nouvelle (empreinte SHA-256 du fichier) | Acceptée |
+| [0054](0054-livecams-youtube-en-direct.md) | 2026-12-16 | Livecams Vagère et Arc 2000 branchées en direct, lues sur YouTube avec yt-dlp ; passages comptés seulement quand la caméra est immobile | Acceptée |
+| [0055](0055-accueil-station-3d-sur-donnees-reelles.md) | 2026-12-16 | L'accueil devient la station en 3D sur les vraies mesures : alertes au-dessus et en dessous de la normale, journée prévue, image zoomable avec ses cadres et ses zones | Acceptée |
+| [0056](0056-livecams-qui-tournent-un-chiffre-par-vue.md) | 2026-12-17 | Livecams qui tournent : le suivi suit la caméra ; chaque vue garde le chiffre de son dernier arrêt, jamais additionné ; vues reconnues, nommées et regroupées (village, remontée et pistes) | Acceptée |
 | [0028](0028-chacun-sa-branche-puis-branches-de-feature.md) | 2026-11-18 | Chacun sa branche (`Romuald`, `Olivier`) pendant le développement, branches de feature ensuite ; corrige 0017 | Acceptée |
 
 ## Modèle

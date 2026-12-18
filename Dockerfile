@@ -15,15 +15,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2
 # CPU build of PyTorch: about 10 times smaller than the default CUDA build
 RUN pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 COPY requirements.txt requirements-ml.txt ./
-RUN pip install -r requirements.txt ultralytics
+RUN pip install -r requirements.txt ultralytics scipy
 
 COPY flowview/ flowview/
 COPY app/ app/
 COPY configs/ configs/
 COPY scripts/replay.py scripts/replay.py
 
-# The detector weights are fetched once, at build time, from the official Ultralytics release
-RUN mkdir -p models && python -c "from ultralytics import YOLO; YOLO('models/yolo26n.pt')"
+# The detector weights (YOLO26s, ADR 0045) are fetched once, at build time, from the official Ultralytics release
+RUN mkdir -p models && python -c "from ultralytics import YOLO; YOLO('models/yolo26s.pt')"
 
 RUN useradd --create-home flowview && mkdir -p /data && chown flowview /data
 USER flowview

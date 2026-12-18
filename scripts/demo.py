@@ -21,6 +21,9 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+CAMERAS = {"ARC": ("Arcabulle", "Arc 1800, télésiège de l'Arcabulle", "arcabulle"),
+           "GRZ": ("Grizzly", "Peisey-Vallandry, télésiège du Grizzly", "grizzly"),
+           "MTB": ("Mont-Blanc", "Les Arcs, télésiège du Mont-Blanc", "mont-blanc")}
 
 
 def http(method: str, url: str, data: dict | None = None, timeout: float = 5):
@@ -64,15 +67,17 @@ class Demo:
             self.procs.append(subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=out, stderr=subprocess.STDOUT))
         wait_until_up(self.app + "/api/cameras")
         print(f"FlowView : {self.app}")
-        print(f"Webcam simulée : {self.cam_url}  (logs dans {logs.relative_to(ROOT)})")
+        shown = logs.relative_to(ROOT) if logs.is_relative_to(ROOT) else logs      # --data may be outside the repo
+        print(f"Webcam simulée : {self.cam_url}  (logs dans {shown})")
 
     def cameras(self) -> list[dict]:
         return http("GET", self.app + "/api/cameras")
 
     def add_camera(self) -> None:
+        name, location, zones_key = CAMERAS[self.a.camera.upper()]      # the zones must match the replayed images
         http("POST", self.app + "/cameras/new", {
-            "name": "Arcabulle (rejeu)", "url": self.cam_url, "location": "Arc 1800, télésiège de l'Arcabulle",
-            "zones_key": "arcabulle", "classes": ["personne"], "interval_s": str(self.a.interval)})
+            "name": f"{name} (rejeu)", "url": self.cam_url, "location": location,
+            "zones_key": zones_key, "classes": ["personne"], "interval_s": str(self.a.interval)})
 
     def counts(self) -> tuple[int, int, int]:
         """(measures, ok, no_data) of the first camera."""

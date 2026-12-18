@@ -1,0 +1,5 @@
+# What the tests need beyond requirements.txt, without the model (CI installs it): pip install -r requirements-dev.txt
+numpy>=1.26
+pandas>=2.2
+scipy>=1.11              # Hungarian matching of the video tracker (flowview/track.py, ADR 0049)
+opencv-python-headless>=4.9

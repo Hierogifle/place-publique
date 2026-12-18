@@ -58,12 +58,36 @@ def iou(a: list[float], b: list[float]) -> float:
 
 
 def nms(dets: list[dict], thr: float = 0.5) -> list[dict]:
-    """Greedy per-class non-maximum suppression, to merge duplicates from overlapping tiles."""
-    out: list[dict] = []
-    for d in sorted(dets, key=lambda d: -d["conf"]):
-        if all(o["cls"] != d["cls"] or iou(o["box"], d["box"]) < thr for o in out):
-            out.append(d)
-    return out
+    """Greedy per-class non-maximum suppression, to merge duplicates from overlapping tiles.
+
+    By decreasing confidence, a box is kept unless a kept box of its class overlaps it with IoU >= thr. Same
+    result as the pairwise loop, vectorised: each kept box suppresses the later boxes it overlaps."""
+    import numpy as np
+
+    order = sorted(range(len(dets)), key=lambda i: -dets[i]["conf"])
+    if not order:
+        return []
+    boxes = np.array([dets[i]["box"] for i in order], float)
+    cls = np.array([dets[i]["cls"] for i in order])
+    area = (boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1])
+    alive = np.ones(len(order), bool)
+    keep = []
+    for k in range(len(order)):
+        if not alive[k]:
+            continue
+        keep.append(order[k])
+        rest = np.nonzero(alive[k + 1:])[0] + k + 1
+        rest = rest[cls[rest] == cls[k]]
+        if not len(rest):
+            continue
+        b = boxes[rest]
+        ix = np.clip(np.minimum(b[:, 2], boxes[k, 2]) - np.maximum(b[:, 0], boxes[k, 0]), 0, None)
+        iy = np.clip(np.minimum(b[:, 3], boxes[k, 3]) - np.maximum(b[:, 1], boxes[k, 1]), 0, None)
+        inter = ix * iy
+        union = area[rest] + area[k] - inter
+        overlap = np.where(union > 0, inter / np.where(union > 0, union, 1), 0.0)
+        alive[rest[overlap >= thr]] = False
+    return [dets[i] for i in keep]
 
 
 def classify_people(dets: list[dict]) -> list[dict]:
