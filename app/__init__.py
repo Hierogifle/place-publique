@@ -38,7 +38,7 @@ from app.service import (
     purge_images,
     series,
 )
-from app.station import station, zones_for_page
+from app.station import RETIRED, opening_hours, station, sync_webcams, zones_for_page
 from flowview.zones import load_zones
 
 ZONES_FILE = Path("configs/zones_lesarcs.json")
@@ -50,12 +50,15 @@ def create_app(config: dict | None = None) -> Flask:
     app.config.update(DB=data / "flowview.sqlite", MEDIA=data / "media", DETECTOR=None, SCHEDULER=True,
                       ALLOW_LOCAL=ALLOW_LOCAL)
     app.config.update(config or {})
+    app.config.setdefault("STATION", app.config["SCHEDULER"])     # the service follows every camera of the station
     Path(app.config["MEDIA"]).mkdir(parents=True, exist_ok=True)
     con = db.connect(app.config["DB"])
     detector = app.config["DETECTOR"] or Detector()
     media = Path(app.config["MEDIA"]).resolve()     # send_from_directory resolves relative paths from app/
     allow_local = app.config["ALLOW_LOCAL"]
     purge_images(con, media)                         # images older than a day go, even if every camera is paused
+    if app.config["STATION"]:
+        sync_webcams(con)                            # the 7 webcams the station lists (ADR 0057)
     sched = Scheduler(con, detector, media, allow_local) if app.config["SCHEDULER"] else None
     if sched:
         sched.start()
@@ -103,6 +106,8 @@ def create_app(config: dict | None = None) -> Flask:
         """Every camera with its series, last measure and state, sorted for the logbook."""
         out = []
         for c in db.cameras(con):
+            if c["name"] in RETIRED:                 # gone from the station's list (ADR 0057): history kept, not shown
+                continue
             s = series(con, c["id"], limit=300)
             last = s[-1] if s else None
             shot = db.last_image(con, c["id"])
@@ -121,12 +126,15 @@ def create_app(config: dict | None = None) -> Flask:
 
     @app.get("/camera")
     def dashboard():
+        """Without ?cam: every camera of the station, to choose one (ADR 0057). With it: that webcam's page."""
         cams = overview()
-        if not cams:
-            return render_template("empty.html")
         chosen = request.args.get("cam", type=int)
-        cam = next((c for c in cams if c["id"] == chosen), cams[0])
-        return render_template("dashboard.html", cams=cams, cam=cam, now=datetime.now(LOCAL_TZ),
+        cam = next((c for c in cams if c["id"] == chosen), None)
+        if cam is None:
+            if not cams and not any(lv.configured for lv in lives):
+                return render_template("empty.html")
+            return render_template("cameras.html", now=datetime.now(LOCAL_TZ), data=station(con, cams, lives))
+        return render_template("dashboard.html", cams=cams, cam=cam, now=datetime.now(LOCAL_TZ), hours=opening_hours(),
                                n_alert=sum(c["state"] == "alert" for c in cams),
                                n_below=sum(c["state"] == "below" for c in cams),
                                n_mute=sum(c["state"] == "no_data" for c in cams))
@@ -218,7 +226,7 @@ def create_app(config: dict | None = None) -> Flask:
     # The whole frame at its own size: a livecam shows people large enough, and it keeps up with the video.
     lives = app.config.get("LIVES") or ([app.config["LIVE"]] if app.config.get("LIVE") else None)
     if lives is None:
-        live_detector = app.config["DETECTOR"] or Detector(tile=0, imgsz=1920)
+        live_detector = app.config["DETECTOR"] or Detector(live=True)      # settings `live` of configs/detector.json
         views_dir = Path(app.config["DB"]).parent / "views"     # the views each touring livecam stops on (ADR 0056)
         lives = [Live.of(con, live_detector, cam, views_dir) for cam in from_env(scheduled=bool(sched))] or \
             [Live(con, None, "")]
@@ -252,6 +260,14 @@ def create_app(config: dict | None = None) -> Flask:
         if not live.open_stream():
             return Response("Trop de spectateurs en même temps ; les chiffres restent à jour sur la page.", 503)
         return Response(live.frames(), mimetype="multipart/x-mixed-replace; boundary=frame")
+
+    @app.get("/live/<key>/still.jpg")
+    def live_still(key):
+        """A small still of the livecam, a few seconds old, for the camera list."""
+        jpeg = pick(key).thumb
+        if jpeg is None:
+            abort(404)
+        return Response(jpeg, mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
 
     @app.get("/api/live", defaults={"key": None})
     @app.get("/api/live/<key>")

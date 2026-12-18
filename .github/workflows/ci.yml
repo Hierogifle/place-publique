@@ -1,10 +1,10 @@
-# CI: runs on every pull request and every push to dev/main.
+# CI: runs on every pull request (whatever its target: a PR stacked on another one is tested too)
+# and every push to dev/main.
 # Goal: never merge something that breaks the tests or the Docker build.
 name: CI
 
 on:
   pull_request:
-    branches: [main, dev]
   push:
     branches: [main, dev]
   workflow_dispatch:

@@ -11,6 +11,8 @@ data/reference/images/
 data/reference/sessions/
 data/reference/annotations/
 data/terrain/images/
+data/recordings/
+data/discovery/
 *.mp4
 
 # Expériences et modèles
