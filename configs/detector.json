@@ -1,0 +1,10 @@
+{
+  "_doc": "Detector settings of the service. YOLO26s since ADR 0045 (chosen by Romuald from the comparison of ADR 0044); thresholds tuned per camera on half the reference set with the ADR 0041 rule, checked on the other half. YOLO26n settings before: arcabulle 0.15, grizzly 0.25, mont-blanc 0.20, off hours 0.35 (ADR 0041 and 0042).",
+  "weights": "models/yolo26s.pt",
+  "tile": 640,
+  "imgsz": 1280,
+  "zones_only": true,
+  "conf": {"default": 0.25, "arcabulle": 0.2, "grizzly": 0.15, "mont-blanc": 0.15},
+  "conf_off_hours": 0.25,
+  "operating_hours": ["09:00", "16:30"]
+}

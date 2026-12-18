@@ -1,0 +1,11 @@
+slot_id,camera,crowd_level,moment,file
+ARC-11,arcabulle,haute,matin,ARC-11_20251231-1005.jpg
+ARC-43,arcabulle,haute,apres-midi,ARC-43_20260220-1525.jpg
+ARC-64,arcabulle,moyenne,matin,ARC-64_20260321-0920.jpg
+ARC-16,arcabulle,basse,midi,ARC-16_20260112-1240.jpg
+GRZ-09,grizzly,haute,midi,GRZ-09_20251228-1245.jpg
+GRZ-36,grizzly,moyenne,midi,GRZ-36_20260211-1315.jpg
+GRZ-27,grizzly,basse,matin,GRZ-27_20260122-0930.jpg
+MTB-09,mont-blanc,haute,apres-midi,MTB-09_20251231-1410.jpg
+MTB-71,mont-blanc,moyenne,midi,MTB-71_20260409-1100.jpg
+MTB-64,mont-blanc,basse,midi,MTB-64_20260324-1110.jpg

@@ -1,0 +1,6 @@
+pillow>=11
+tzdata>=2024.1
+flask>=3.1
+apscheduler>=3.10,<4
+waitress>=3.0
+yt-dlp>=2026.12           # reads the livecams of the station, broadcast on YouTube (app/live.py, ADR 0054)

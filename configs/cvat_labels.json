@@ -1,0 +1,163 @@
+[
+  {
+    "name": "personne",
+    "type": "any",
+    "color": "#1f3140",
+    "attributes": [
+      {
+        "name": "incertain",
+        "mutable": false,
+        "input_type": "checkbox",
+        "default_value": "false",
+        "values": [
+          "false"
+        ]
+      },
+      {
+        "name": "sur_remontee",
+        "mutable": false,
+        "input_type": "checkbox",
+        "default_value": "false",
+        "values": [
+          "false"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "voiture",
+    "type": "any",
+    "color": "#5b8c5a",
+    "attributes": [
+      {
+        "name": "incertain",
+        "mutable": false,
+        "input_type": "checkbox",
+        "default_value": "false",
+        "values": [
+          "false"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "camion",
+    "type": "any",
+    "color": "#3f6e3e",
+    "attributes": [
+      {
+        "name": "incertain",
+        "mutable": false,
+        "input_type": "checkbox",
+        "default_value": "false",
+        "values": [
+          "false"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bus",
+    "type": "any",
+    "color": "#2c4f2b",
+    "attributes": [
+      {
+        "name": "incertain",
+        "mutable": false,
+        "input_type": "checkbox",
+        "default_value": "false",
+        "values": [
+          "false"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "engin_neige",
+    "type": "any",
+    "color": "#b07d2b",
+    "attributes": [
+      {
+        "name": "incertain",
+        "mutable": false,
+        "input_type": "checkbox",
+        "default_value": "false",
+        "values": [
+          "false"
+        ]
+      },
+      {
+        "name": "type",
+        "mutable": false,
+        "input_type": "select",
+        "default_value": "dameuse",
+        "values": [
+          "dameuse",
+          "motoneige",
+          "quad",
+          "autre"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "animal",
+    "type": "any",
+    "color": "#7a4f8a",
+    "attributes": [
+      {
+        "name": "incertain",
+        "mutable": false,
+        "input_type": "checkbox",
+        "default_value": "false",
+        "values": [
+          "false"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "meteo",
+    "type": "tag",
+    "color": "#6b625a",
+    "attributes": [
+      {
+        "name": "valeur",
+        "mutable": false,
+        "input_type": "select",
+        "default_value": "beau",
+        "values": [
+          "beau",
+          "couvert",
+          "neige-brouillard",
+          "nuit"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "lieu",
+    "type": "tag",
+    "color": "#9a8f84",
+    "attributes": [
+      {
+        "name": "valeur",
+        "mutable": false,
+        "input_type": "select",
+        "default_value": "piste",
+        "values": [
+          "piste",
+          "gare-remontee",
+          "front-de-neige-terrasse",
+          "route-village"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "inexploitable",
+    "type": "tag",
+    "color": "#c8342a",
+    "attributes": []
+  }
+]
