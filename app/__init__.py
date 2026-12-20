@@ -117,6 +117,13 @@ def create_app(config: dict | None = None) -> Flask:
         order = {"alert": 0, "below": 1, "no_data": 2, "ok": 3, "empty": 4}
         return sorted(out, key=lambda c: (order[c["state"]], c["name"]))
 
+    @app.template_filter("machines")
+    def machines(counts: dict | None) -> str:
+        """The classes other than people in a measure: "2 dameuses, 1 motoneige" (station.js has the same rule)."""
+        plural = {"animal": "animaux", "bus": "bus"}
+        return ", ".join(f"{n} {k if n == 1 else plural.get(k, k + 's')}" for k, n in (counts or {}).items()
+                         if k != "personne" and n)
+
     @app.template_filter("local")
     def local(ts: str | None, fmt: str = "%H:%M") -> str:
         if not ts:

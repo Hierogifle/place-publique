@@ -85,7 +85,7 @@
       }
       const ks = Object.entries(other);
       kinds.hidden = !ks.length;
-      kinds.innerHTML = ks.length ? '<i aria-hidden="true"></i>' + ks.map(([k, n]) => `${n} ${k.replace(/[&<>]/g, "")}`).join(" · ") : "";
+      kinds.innerHTML = ks.length ? '<i aria-hidden="true"></i>' + ks.map(([k, n]) => `${n} ${(n === 1 ? k : { animal: "animaux", bus: "bus" }[k] || k + "s").replace(/[&<>]/g, "")}`).join(" · ") : "";
       drawZones();
     }
     async function drawZones() {

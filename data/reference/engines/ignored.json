@@ -1,0 +1,17 @@
+{
+ "_doc": "Zones where a real machine is visible but has no box: cut by the image border, hidden by its headlights, or seen only after the detection. In flowview.engine_eval a box there is neither a machine found nor a false alarm.",
+ "val": {
+  "arpette_20260410-1835.jpg": [[13082, 2527, 13221, 2582]],
+  "snowpark_20260126-0740.jpg": [[2191, 642, 2292, 680]],
+  "snowpark_20260201-0740.jpg": [[718, 1840, 1043, 2002]],
+  "snowpark_20260214-0740.jpg": [[3262, 488, 3311, 519]]
+ },
+ "test": {
+  "GRZ-06_20251225-1005.jpg": [[11700, 2350, 11860, 2441]],
+  "grizzly_20260312-1725.jpg": [[0, 2280, 141, 2441]],
+  "snowpark_20260327-0640.jpg": [[4262, 554, 4330, 596], [4021, 546, 4099, 576]],
+  "arpette_20260422-1820.jpg": [[8879, 2509, 9036, 2611], [3175, 2477, 3858, 2826], [13219, 3070, 14154, 3636], [12301, 2628, 12805, 2881]],
+  "arcabulle_20260401-1840.jpg": [[14348, 1919, 14513, 1984]],
+  "snowpark_20260401-0710.jpg": [[3942, 520, 3991, 547]]
+ }
+}

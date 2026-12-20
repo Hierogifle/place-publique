@@ -13,6 +13,7 @@ The test half never enters: the dataset is built by flowview.train_set from the 
 
     python -m flowview.finetune search [n_trials] [epochs]   # Optuna study STUDY_NAME
     python -m flowview.finetune final [epochs]               # retrain with the best hyperparameters
+    python -m flowview.finetune engines [epochs]             # same recipe, 3 classes (flowview.engine_set)
 """
 from __future__ import annotations
 
@@ -28,7 +29,8 @@ RUNS = Path("data/reference/baseline/train")        # out of Git: weights, curve
 STUDY = "sqlite:///data/reference/baseline/optuna.db"
 IMGSZ, BATCH, WORKERS = 1280, 2, 2                  # 640 px tiles enlarged twice, as in the service. Batch 4 peaked
                                                     # at 6.1 GB of GPU, too close to 8 GB with the live service (2 GB)
-STUDY_NAME = "finetune-yolo26s-coco80"
+HEAD = "coco80"                                     # or "person": see data_yaml()
+STUDY_NAME = "finetune-yolo26s-coco80-nowarmup"
 SEARCH_FRACTION = 0.3                               # share of the training tiles seen by each Optuna trial (time)
 FIXED = {"imgsz": IMGSZ, "batch": BATCH, "workers": WORKERS, "device": 0, "plots": False, "verbose": True,
          "seed": 0, "deterministic": False, "amp": True, "cache": False, "exist_ok": True, "patience": 100,
@@ -38,31 +40,33 @@ FIXED = {"imgsz": IMGSZ, "batch": BATCH, "workers": WORKERS, "device": 0, "plots
 def data_yaml() -> str:
     """The dataset declared with COCO's 80 class names, our 'personne' being COCO's class 0 'person'.
 
-    With a 1-class data.yaml, Ultralytics re-creates the classification layer of the head (its shape changes from 80
-    to 1 output) and the model must learn again what a person is: a first trial did so and stood at mAP50-95 0.43
-    after 2 epochs, against 0.68 for the untouched COCO weights. Keeping 80 outputs keeps that layer; the 79 other
-    classes simply never appear in our labels. The service keeps 'classes: [0]'. New classes on Monday: their COCO
-    index when COCO has them (e.g. dog), else appended after 79."""
+    Ultralytics 8.4 copies the classification layer of the head class by class, matching the class *names*. Our
+    1-class data.yaml says 'personne', which matches nothing in COCO, so that layer started from zero and the model
+    had to learn again what a person is: mAP50-95 0.43 after 2 epochs, against 0.68 for the untouched COCO weights.
+    Declaring COCO's 80 names keeps the whole layer (a 1-class 'person' would too: 0.62 against 0.64 after one
+    epoch, measured); the 79 other classes simply never appear in our labels. The service keeps 'classes: [0]'.
+    New classes on Monday: their COCO name and index when COCO has them (e.g. dog), else appended after 79."""
     from ultralytics.utils import ROOT, YAML
 
     coco = YAML.load(ROOT / "cfg/datasets/coco.yaml")["names"]
+    names = coco if HEAD == "coco80" else {0: "person"}
     base = (ts.DATASET / "data.yaml").read_text(encoding="utf-8").split("names:")[0]
-    out = ts.DATASET / "data_coco80.yaml"
-    out.write_text(base + "names:\n" + "".join(f"  {i}: {n}\n" for i, n in coco.items()), encoding="utf-8")
+    out = ts.DATASET / f"data_{HEAD}.yaml"
+    out.write_text(base + "names:\n" + "".join(f"  {i}: {n}\n" for i, n in names.items()), encoding="utf-8")
     return str(out)
 
 
 def space(trial) -> dict:
     """The searched hyperparameters, each explained in notebook 05."""
     return {"optimizer": trial.suggest_categorical("optimizer", ["SGD", "AdamW"]),
-            "lr0": trial.suggest_float("lr0", 1e-4, 2e-2, log=True),
+            "lr0": trial.suggest_float("lr0", 3e-5, 1e-2, log=True),
             "freeze": trial.suggest_categorical("freeze", [0, 10]),
             "mosaic": trial.suggest_float("mosaic", 0.0, 1.0),
             "scale": trial.suggest_float("scale", 0.0, 0.6),
             "hsv_v": trial.suggest_float("hsv_v", 0.0, 0.5)}
 
 
-def train(params: dict, epochs: int, name: str, trial=None, base: str = BASE) -> dict:
+def train(params: dict, epochs: int, name: str, trial=None, base: str = BASE, data: str | None = None) -> dict:
     """Train once; returns the best validation metrics and the path of the best weights."""
     os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
     from ultralytics import YOLO
@@ -81,8 +85,10 @@ def train(params: dict, epochs: int, name: str, trial=None, base: str = BASE) ->
                 trainer._pruned = True
 
         model.add_callback("on_fit_epoch_end", report)
-    args = FIXED | params | {"data": data_yaml(), "epochs": epochs, "project": str(RUNS.resolve()),
-                             "name": name, "close_mosaic": max(1, epochs // 5), "warmup_epochs": min(3, epochs // 4)}
+    args = FIXED | params | {"data": data or data_yaml(), "epochs": epochs, "project": str(RUNS.resolve()),
+                             "name": name, "close_mosaic": max(1, epochs // 5), "warmup_epochs": 0}
+    # No warmup: Ultralytics' warmup starts the biases at a learning rate of 0.1 whatever lr0 is. Measured with
+    # trial 3's settings, one epoch: mAP50-95 0.56 with warmup, 0.64 without (COCO weights: 0.68).
     model.train(**args)
     trainer = model.trainer
     import pandas as pd
@@ -100,12 +106,13 @@ def train(params: dict, epochs: int, name: str, trial=None, base: str = BASE) ->
     return out
 
 
-def baseline_val() -> dict:
-    """The COCO weights, not trained on our tiles, on the same validation tiles (the 'before' of the search)."""
+def baseline_val(weights: str = BASE, name: str = "base-val") -> dict:
+    """Weights measured on the validation tiles; by default the COCO weights, not trained on our tiles (the 'before'
+    of the search). The same call measures a trained model, so that both numbers come from the same calculation."""
     from ultralytics import YOLO
 
-    m = YOLO(BASE).val(data=data_yaml(), imgsz=IMGSZ, batch=BATCH, device=0, plots=False,
-                       verbose=False, classes=[0], project=str(RUNS.resolve()), name="base-val", exist_ok=True)
+    m = YOLO(weights).val(data=data_yaml(), imgsz=IMGSZ, batch=BATCH, device=0, plots=False,
+                       verbose=False, classes=[0], project=str(RUNS.resolve()), name=name, exist_ok=True)
     return {"mAP50-95": float(m.box.map), "mAP50": float(m.box.map50), "précision": float(m.box.mp),
             "rappel": float(m.box.mr)}
 
@@ -120,7 +127,7 @@ def search(n_trials: int, epochs: int, seed: int = 20261218):
         study.enqueue_trial({"optimizer": "SGD", "lr0": 0.01, "freeze": 0, "mosaic": 1.0, "scale": 0.5, "hsv_v": 0.4})
 
     def objective(trial):
-        out = train(space(trial) | {"fraction": SEARCH_FRACTION}, epochs, f"trial-{trial.number:02d}", trial)
+        out = train(space(trial) | {"fraction": SEARCH_FRACTION}, epochs, f"nowarmup-trial-{trial.number:02d}", trial)
         for k in ("mAP50", "précision", "rappel", "epoch"):
             trial.set_user_attr(k, out[k])
         trial.set_user_attr("curve", out["curve"])
@@ -148,6 +155,13 @@ def main(argv: list[str]) -> int:
         epochs = int(argv[1]) if len(argv) > 1 else 30
         out = train(best_params(), epochs, "final")
         (RUNS / "final.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+        print(json.dumps({k: v for k, v in out.items() if k != "curve"}))
+        return 0
+    if argv and argv[0] == "engines":
+        from flowview.engine_set import DATASET
+
+        out = train(best_params(), int(argv[1]) if len(argv) > 1 else 15, "engines", data=str(DATASET / "data.yaml"))
+        (RUNS / "engines.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
         print(json.dumps({k: v for k, v in out.items() if k != "curve"}))
         return 0
     if argv == ["base"]:

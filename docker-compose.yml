@@ -16,7 +16,7 @@ services:
       # optional: every page then asks for this password (set it yourself, never commit it)
       FLOWVIEW_PASSWORD: "${FLOWVIEW_PASSWORD:-}"
       # live mode (ADR 0049, 0054): the station's livecams to follow, read on YouTube ("" for none)
-      FLOWVIEW_LIVECAMS: "${FLOWVIEW_LIVECAMS:-vagere,arc-2000,varet}"
+      FLOWVIEW_LIVECAMS: "${FLOWVIEW_LIVECAMS-vagere,arc-2000,varet}"
       # optional extra source: a video file mounted in /data, or a stream address (RTSP, HLS);
       # FLOWVIEW_LINE places the counting line as fractions x0,y0,x1,y1 (default: across, at 60 % of the height)
       FLOWVIEW_VIDEO: "${FLOWVIEW_VIDEO:-}"

@@ -37,5 +37,50 @@
   "operating_hours": [
     "09:00",
     "16:30"
-  ]
+  ],
+  "_doc_trained": "Our own model: YOLO26s trained again on our webcams with 3 classes (docs/classes-engins.md). This block replaces the settings above when its weights file is on this machine; without the file, the original YOLO26s runs as before. Every threshold comes from the validation images only, judged once on the test half (19/12/2026): conf and nms_iou by flowview.final_eval, class_conf and wide by flowview.engine_eval, uncalibrated to keep about the precision of the rule above (95 % against 96 %, recall 78 % against 70 %). others: the classes it has forgotten, asked to the original model for the cameras that count them.",
+  "trained": {
+    "weights": "models/yolo26s-flowview.pt",
+    "conf": {
+      "default": 0.25,
+      "arcabulle": 0.259,
+      "grizzly": 0.335,
+      "mont-blanc": 0.219
+    },
+    "conf_off_hours": 0.666,
+    "nms_iou": 0.417,
+    "uncalibrated": {
+      "conf": 0.5,
+      "small_px": 40,
+      "small_conf": 0.65
+    },
+    "classes": {
+      "person": "personne",
+      "dameuse": "dameuse",
+      "motoneige": "motoneige"
+    },
+    "counted": [
+      "personne",
+      "dameuse",
+      "motoneige"
+    ],
+    "class_conf": {
+      "dameuse": 0.75,
+      "motoneige": 0.94
+    },
+    "wide": {
+      "tile": 1600,
+      "imgsz": 1280
+    },
+    "others": {
+      "classes": {
+        "car": "voiture",
+        "truck": "camion",
+        "bus": "bus",
+        "cat": "animal",
+        "dog": "animal",
+        "horse": "animal"
+      }
+    }
+  }
 }

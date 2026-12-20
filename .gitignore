@@ -20,6 +20,7 @@ mlruns/
 mlartifacts/
 *.pt
 *.onnx
+models/
 
 # Python
 __pycache__/
@@ -47,3 +48,5 @@ data/reference/quality/
 
 # MLflow (local runs of flowview.compare)
 mlflow.db
+# Tiles of the 3-class training set (webcam images: never in Git)
+data/reference/engines/dataset/
