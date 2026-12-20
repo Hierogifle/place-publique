@@ -181,6 +181,67 @@ def test_resolve_leaves_plain_sources_and_refuses_a_bad_youtube_id():
         resolve("youtube:../../etc")
 
 
+def test_a_youtube_livecam_counts_the_frames_of_the_operators_tab_and_never_asks_youtube(tmp_path, monkeypatch):
+    """YouTube refuses the stream address to the service (18/12/2026): the browser plays the live, the page sends the
+    frames of the shared tab, and they are tracked and counted as a stream's."""
+    import time
+
+    import cv2
+    import numpy as np
+    import pytest
+
+    from app import create_app, db
+    from app import live as live_mod
+    from app.live import Live
+
+    def no_youtube(source):
+        raise AssertionError("the service asked YouTube")
+    monkeypatch.setattr(live_mod, "resolve", no_youtube)
+    monkeypatch.delenv("FLOWVIEW_LIVECAM_INPUT", raising=False)
+
+    class Walker:                     # one person walking right, 8 px per analysed frame
+        def detect(self, img, camera=None):
+            self.i = getattr(self, "i", -1) + 1
+            x = 10 + 8 * (self.i % 40)
+            return [("personne", 0.9, [x, 40, x + 12, 80])]
+
+    con = db.connect(tmp_path / "t.sqlite")
+    live = Live(con, Walker(), source="youtube:SXXHa5SoAHo", line="0.5,0,0.5,1", key="vagere", name="Vagère")
+    live.idle_fps = 1000                                           # every frame sent is analysed
+    app = create_app({"DB": tmp_path / "t.sqlite", "MEDIA": tmp_path / "m", "DETECTOR": Walker(), "SCHEDULER": False,
+                      "LIVES": [live]})
+    c = app.test_client()
+    page = c.get("/live/vagere").get_data(as_text=True)
+    assert "Partager son onglet" in page and "/live/vagere/source" in page
+    assert "youtube.com/embed/SXXHa5SoAHo" in c.get("/live/vagere/source").get_data(as_text=True)
+    assert not c.get("/api/live/vagere").get_json()["sharing"]
+
+    jpeg = cv2.imencode(".jpg", np.full((120, 320, 3), 200, np.uint8))[1].tobytes()
+    for _ in range(60):
+        assert c.post("/live/vagere/frame", data=jpeg, content_type="image/jpeg").status_code == 204
+        time.sleep(0.01)
+    for _ in range(100):
+        if live.snapshot()["backward"]:
+            break
+        time.sleep(0.05)
+    r = c.get("/api/live/vagere").get_json()
+    assert r["sharing"] and r["input"] == "onglet" and r["backward"] >= 1 and not r["error"]
+    assert c.post("/live/vagere/frame/end").status_code == 204
+    assert not c.get("/api/live/vagere").get_json()["sharing"]
+    assert c.post("/live/vagere/frame", data=b"not an image", content_type="image/jpeg").status_code == 400
+    assert c.post("/live/vagere/frame", data=b"", content_type="image/jpeg").status_code == 413
+    live.stop()
+    live._thread.join(timeout=5)
+    assert db.live_minutes(con, "vagere")                          # stored under the livecam, as before
+
+    monkeypatch.setenv("FLOWVIEW_LIVECAM_INPUT", "serveur")        # back to yt-dlp, on demand
+    assert Live(None, None, source="youtube:SXXHa5SoAHo").tab is None
+    monkeypatch.setenv("FLOWVIEW_LIVECAM_INPUT", "ailleurs")
+    with pytest.raises(ValueError):
+        Live(None, None, source="youtube:SXXHa5SoAHo")
+    assert Live(None, None, source="rtsp://cam/1").tab is None     # a stream the service reads keeps its way
+
+
 def test_recent_frames_are_walked_at_the_analysers_pace_and_the_end_is_noticed():
     from app.live import Recent
 
