@@ -48,6 +48,9 @@ docker compose up            # FlowView sur http://127.0.0.1:5000, puis « Ajout
 docker compose -f docker-compose.yml -f docker-compose.gpu.yml up
 ```
 La première fois, l'image se construit sur place (12,4 Go, contre 2,6 Go sans carte graphique). Mesures : [notes_cpu.md](notes_cpu.md#5-dans-docker-avec-une-carte-graphique).
+Après une mise à jour du code, ajouter `--build` à la commande pour reconstruire l'image.
+
+**Notre modèle à 3 classes dans Docker** (personne, dameuse, motoneige) : déposer `yolo26s-flowview.pt` dans le dossier `models/` avant de lancer Docker, qui le lit sur la machine. Ce fichier n'est ni dans Git ni dans l'image publiée. Sans lui, le service tourne avec le YOLO26s d'origine, qui ne reconnaît ni les dameuses ni les motoneiges.
 
 **Sans Docker** (Python 3.11 ou plus ; carte graphique utilisée si PyTorch la voit) :
 ```bash
