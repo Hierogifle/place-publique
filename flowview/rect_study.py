@@ -81,7 +81,7 @@ def evaluate(s: dict, name: str) -> dict:
 def table(results: dict[str, dict]) -> pd.DataFrame:
     rows = []
     for name, r in results.items():
-        row = {"configuration": name, "modèle": INFO[name][0], "entrée": INFO[name][1]}
+        row = {"configuration": name, "modèle": INFO.get(name, (name, ""))[0], "entrée": INFO.get(name, (name, ""))[1]}
         for n, short in zip(compare.S_NAMES, ("S1", "S2", "S3", "S4", "S5")):
             row[short] = r["ci"][n][0]
             row[f"{short} IC"] = (r["ci"][n][1], r["ci"][n][2])
@@ -127,7 +127,7 @@ def log_runs(results: dict[str, dict], step: str, tags: dict | None = None, para
                  if pd.notna(row[k])}
             for short in ("S1", "S2", "S3", "S4", "S5", "F1", "mAP50"):
                 m[f"{short} IC bas"], m[f"{short} IC haut"] = map(float, row[f"{short} IC"])
-            mlflow.log_metrics({k.replace("-", "_"): v for k, v in m.items()})
+            mlflow.log_metrics({k.replace("-", "_").replace(",", ""): v for k, v in m.items()})     # MLflow refuses commas
             with tempfile.TemporaryDirectory() as d:
                 path = Path(d) / f"{name}_par_image.csv"
                 r["images"].drop(columns=["météo"], errors="ignore").to_csv(path, index=False)

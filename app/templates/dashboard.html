@@ -38,7 +38,7 @@
         </p>{% endif %}
         <div class="fig"><small>Personnes {{ 'dans les zones' if cam.zones_key else "dans l'image" }}</small>
           <div class="big">{% if not last %}…{% elif last.status == 'no_data' %}?{% else %}{{ last.total }}{% endif %}</div>
-          {%- if last and last.status != 'no_data' and last.counts %}{% set others = [] %}{% for k, n in last.counts.items() if k != 'personne' and n %}{% set _ = others.append(n ~ ' ' ~ k) %}{% endfor %}{% if others %}<small class="range">et aussi {{ others | join(', ') }} (cadres en pointillés)</small>{% endif %}{% endif %}</div>
+          {%- if last and last.status != 'no_data' and last.counts %}{% if last.counts | machines %}<small class="range">et aussi {{ last.counts | machines }} (cadres en pointillés)</small>{% endif %}{% endif %}</div>
         <div class="fig"><small>Attendu à cette heure</small>
           <div class="mid">{% if last and last.normal is not none %}{{ last.normal | round | int }}{% else %}à venir{% endif %}</div>
           {%- if last and last.normal is not none %}<small class="range">normal de {{ last.low | round | int }} à {{ last.high | round | int }} (± 2 écarts types, {{ last.days }} jours comparables)</small>{% endif %}</div>
@@ -135,7 +135,7 @@ function showMeasure(p) {
   if (!viewer) viewer = FlowViewer.attach(document.getElementById('viewer'), {zonesKey: {{ cam.zones_key | tojson }}});
   viewer.set({src: MEDIA + encodeURIComponent(p.image), boxes: p.boxes});
   document.getElementById('shot-none')?.remove();
-  when.textContent = `Image ${p.captured ? 'prise à ' + dmy(p.captured) + ', ' : ''}analysée à ${hhmm(p.t)} · ${rejected ? 'non comptée' : p.total + ' personnes' + Object.entries(p.counts || {}).filter(([k, n]) => k !== 'personne' && n).map(([k, n]) => `, ${n} ${k}`).join('')}`;
+  when.textContent = `Image ${p.captured ? 'prise à ' + dmy(p.captured) + ', ' : ''}analysée à ${hhmm(p.t)} · ${rejected ? 'non comptée' : p.total + ' personnes' + Object.entries(p.counts || {}).filter(([k, n]) => k !== 'personne' && n).map(([k, n]) => `, ${n} ${n === 1 ? k : ({animal: 'animaux', bus: 'bus'}[k] || k + 's')}`).join('')}`;
   back.hidden = false; hint.hidden = !rejected; past = true;
   if (rejected) hint.textContent = p.error + '.';
 }

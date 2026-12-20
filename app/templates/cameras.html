@@ -52,6 +52,7 @@
         <span class="where">{{ s.where }}</span>
         <span class="where" style="text-align:right">{{ 'dans les zones' if s.zones_key else "dans l'image" }}</span>
         <span class="sub"><span class="st">{{ 'Normale à venir' if s.state == 'ok' and s.normal is none else words[s.state] }}</span>
+          {% if s.counts | machines %}<span class="mach">{{ s.counts | machines }}</span>{% endif %}
           <span>{% if s.state == 'nd' and s.error %}{{ s.error.split(' :')[0] }}{% elif s.normal is not none %}attendu {{ s.normal | round | int }}{% endif %}{% if s.t %} · mesure de {{ s.t | local }}{% endif %}</span></span>
       </div>
     </a>

@@ -570,7 +570,7 @@ def test_a_new_model_is_plugged_in_by_the_settings_alone(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "ultralytics", types.SimpleNamespace(YOLO=Model))
     cfg = inference.settings() | {"weights": "models/new-3-classes.pt", "counted": ["personne", "dameuse", "motoneige"]}
     del cfg["classes"]                             # the model's own names are the labels
-    monkeypatch.setattr(inference, "settings", lambda path=None: cfg)
+    monkeypatch.setattr(inference, "settings", lambda path=None, trained=True: cfg)
     det = inference.Detector(tile=0)
     assert det.labels == ["personne", "dameuse", "motoneige"] and det._model.weights == "models/new-3-classes.pt"
     assert inference.counted() == ["personne", "dameuse", "motoneige"]
@@ -599,9 +599,107 @@ def test_a_new_model_is_plugged_in_by_the_settings_alone(tmp_path, monkeypatch):
         _ = inference.Detector().labels
 
 
+def test_machines_have_their_own_threshold_and_a_wider_pass(monkeypatch):
+    """A near groomer is cut by every 640 px tile: the wide pass sees it whole. It counts outside the zones too, above
+    its own threshold; people are still looked for only where a zone is."""
+    import types
+    import typing
+
+    from app import inference
+
+    groomer, skier, seen = (700, 100, 1500, 500), (100, 100, 120, 160), []
+
+    class Model:
+        names: typing.ClassVar[dict] = {0: "personne", 1: "dameuse", 2: "motoneige"}
+
+        def predict(self, img, classes=None, imgsz=None, **kw):
+            x0, y0 = img.origin
+            seen.append((img.size[0], tuple(classes)))
+            rows = []
+            for (a, b, c, d), k, s in ((groomer, 1, 0.8), (groomer, 2, 0.6), (skier, 0, 0.9)):
+                box = [max(a - x0, 0), max(b - y0, 0), min(c - x0, img.size[0]), min(d - y0, img.size[1])]
+                if k in classes and box[2] > box[0] and box[3] > box[1]:
+                    rows.append((box, s, k))
+            col = lambda i: types.SimpleNamespace(tolist=lambda: [r[i] for r in rows])
+            return [types.SimpleNamespace(boxes=types.SimpleNamespace(xyxy=col(0), conf=col(1), cls=col(2)))]
+
+    class Panorama:                                              # an image whose crops remember where they come from
+        width, height = size = (3200, 800)
+
+        def crop(self, w):
+            return types.SimpleNamespace(origin=w[:2], size=(w[2] - w[0], w[3] - w[1]))
+
+    base = inference.settings() | {"counted": ["personne", "dameuse", "motoneige"]}
+    del base["classes"]
+    own = base | {"class_conf": {"dameuse": 0.75, "motoneige": 0.5}, "wide": {"tile": 1600, "imgsz": 1280}}
+    labels = ["personne", "dameuse", "motoneige"]
+
+    def result(cfg, zones_key=None):
+        monkeypatch.setattr(inference, "settings", lambda path=None, trained=True: cfg)
+        det = inference.Detector()
+        det._model, det.ids = Model(), dict(Model.names)
+        return inference.count(Panorama(), det, labels, zones_key)
+
+    assert result(base).counts == {"personne": 1, "dameuse": 0, "motoneige": 0}          # cut by every tile
+    assert result(own).counts == {"personne": 1, "dameuse": 1, "motoneige": 0}           # one object, one class
+    assert result(own | {"class_conf": {"dameuse": 0.85, "motoneige": 0.85}}).counts["dameuse"] == 0
+    zone = {"zones": []}
+    monkeypatch.setattr(inference, "load_zones", lambda path: {"cam": zone})
+    monkeypatch.setattr(inference, "without_removed", lambda cam: cam)
+    monkeypatch.setattr(inference, "zone_bounds", lambda cam, size, margin=True: [])
+    monkeypatch.setattr(inference, "touches", lambda w, bounds: False)
+    monkeypatch.setattr(inference, "zone_of", lambda *a, **k: None)
+    seen.clear()
+    assert result(own, "cam").counts == {"personne": 0, "dameuse": 1, "motoneige": 0}    # outside every zone
+    assert {k for _, k in seen} == {(1, 2)}                                              # people not looked for there
+
+
+def test_machines_are_shown_on_the_pages(tmp_path):
+    app = create_app({"DB": tmp_path / "m.sqlite", "MEDIA": tmp_path / "media", "SCHEDULER": False, "LIVES": []})
+    con = app.extensions["flowview"]["con"]
+    cid = db.add_camera(con, "SnowPark", "http://example.com/c.jpg")
+    db.add_measure(con, cid, "ok", total=3, counts={"personne": 3, "dameuse": 2, "motoneige": 1})
+    c = app.test_client()
+    assert "2 dameuses, 1 motoneige" in c.get("/camera").text                                # the cards
+    assert "et aussi 2 dameuses, 1 motoneige" in c.get(f"/camera?cam={cid}").text            # the camera's page
+
+
+def test_our_model_is_used_only_where_its_weights_are(tmp_path, monkeypatch):
+    """Without the weights file (a fresh clone, the public image) nothing changes; with it, the classes it has lost
+    still come from the original model, only for a camera that counts them."""
+    import json
+
+    from app import inference
+
+    weights, path = tmp_path / "ours.pt", tmp_path / "detector.json"
+    base = inference.settings(trained=False)
+    own = {"weights": str(weights), "classes": {"person": "personne", "dameuse": "dameuse"},
+           "counted": ["personne", "dameuse"], "others": {"classes": {"car": "voiture"}}}
+    path.write_text(json.dumps(base | {"trained": own}), encoding="utf-8")
+    assert inference.settings(path, trained=True) == base
+    weights.write_bytes(b"x")
+    cfg = inference.settings(path, trained=True)
+    assert cfg["weights"] == str(weights) and cfg["conf"] == base["conf"]
+    assert inference._labels(cfg) == ["personne", "dameuse", "voiture"]                  # the form still offers cars
+
+    calls = []
+    monkeypatch.setattr(inference, "settings", lambda p=None, trained=True: cfg if trained else base)
+
+    def detect(self, img, camera=None):
+        calls.append(self.weights)
+        return [("personne", 0.9, [0, 0, 5, 9])] + ([("voiture", 0.9, [20, 0, 40, 9])] if self.weights != str(weights) else [])
+
+    monkeypatch.setattr(inference.Detector, "detect", detect)
+    det, img = inference.Detector(), Image.new("RGB", (100, 50))
+    assert inference.count(img, det, ["personne", "dameuse"]).counts == {"personne": 1, "dameuse": 0}
+    assert calls == [str(weights)]                                                        # one model only
+    assert inference.count(img, det, ["personne", "voiture"]).counts == {"personne": 1, "voiture": 1}
+    assert inference.Detector(live=True).weights == base["weights"]                       # not measured on video
+
+
 def test_the_coco_settings_keep_counting_as_before():
     from app import inference
-    cfg = inference.settings()
+    cfg = inference.settings(trained=False)
     coco = {0: "person", 1: "bicycle", 2: "car", 5: "bus", 7: "truck", 15: "cat", 16: "dog", 17: "horse"}
     assert inference.class_map(coco, cfg) == {0: "personne", 2: "voiture", 5: "bus", 7: "camion", 15: "animal",
                                               16: "animal", 17: "animal"}

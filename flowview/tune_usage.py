@@ -17,6 +17,7 @@ Counting is what the client needs; detection metrics are reported next to it, no
 
     python -m flowview.tune_usage grid [tune|test|all]   # model runs of the structure grid (GPU, cached)
     python -m flowview.tune_usage search [n_trials]      # Optuna on the cached runs (CPU)
+    python -m flowview.tune_usage structures             # 60 trials for each structure, to rank them fairly (CPU)
 """
 from __future__ import annotations
 
@@ -166,6 +167,18 @@ def search(n_trials: int = 400, seed: int = 20261218, study_name: str = "usage-y
     return study
 
 
+def compare_structures(n_trials: int = 60) -> dict[str, float]:
+    """The same number of trials for each structure. The free search (TPE) spent 371 of its 400 trials on one
+    structure and 2 to 8 on the others: enough to find a good setting, not to rank the structures."""
+    out = {}
+    for t, o, a in STRUCTURES:
+        label = f"{t}/{o}/{'tta' if a else 'no'}"
+        start = {"structure": label, "conf_ARC": 0.20, "conf_GRZ": 0.15, "conf_MTB": 0.15, "conf_off": 0.25, "nms_iou": 0.5}
+        out[label] = search(n_trials, study_name=f"usage-structure-{label}", structures=[(t, o, a)], start=start).best_value
+        print(label, round(out[label], 3), flush=True)
+    return out
+
+
 def setting_of(params: dict) -> dict:
     t, o, a = params["structure"].split("/")
     return {"tile": int(t), "overlap": float(o), "tta": a == "tta", "nms_iou": params["nms_iou"],
@@ -182,6 +195,9 @@ def main(argv: list[str]) -> int:
     if argv and argv[0] == "search":
         st = search(int(argv[1]) if len(argv) > 1 else 400)
         print(st.best_value, json.dumps(st.best_params, indent=1))
+        return 0
+    if argv == ["structures"]:
+        compare_structures()
         return 0
     print(__doc__)
     return 1

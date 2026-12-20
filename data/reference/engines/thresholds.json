@@ -1,0 +1,43 @@
+{
+ "weights": "data/reference/baseline/train/engines/weights/best.pt",
+ "images": 56,
+ "options": {
+  "tuiles 640": {
+   "dameuse": {
+    "seuil": 0.75,
+    "engins": 14,
+    "trouvés": 8,
+    "fausses alertes": 0,
+    "images avec fausse alerte": 0,
+    "F1": 0.727
+   },
+   "motoneige": {
+    "seuil": 0.75,
+    "engins": 4,
+    "trouvés": 2,
+    "fausses alertes": 0,
+    "images avec fausse alerte": 0,
+    "F1": 0.667
+   }
+  },
+  "tuiles 640 + 1600": {
+   "dameuse": {
+    "seuil": 0.75,
+    "engins": 14,
+    "trouvés": 10,
+    "fausses alertes": 0,
+    "images avec fausse alerte": 0,
+    "F1": 0.833
+   },
+   "motoneige": {
+    "seuil": 0.94,
+    "engins": 4,
+    "trouvés": 2,
+    "fausses alertes": 0,
+    "images avec fausse alerte": 0,
+    "F1": 0.667
+   }
+  }
+ },
+ "choix": "tuiles 640 + 1600"
+}
