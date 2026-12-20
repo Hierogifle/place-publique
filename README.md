@@ -31,6 +31,7 @@ Jeu de référence de 240 images annotées à la main, figé avant tout modèle.
 - **Les 5 seuils sont tenus.** S5 frôle la limite par le haut de son intervalle (0,52).
 - La baseline voit l'image entière réduite à 640 px : les skieurs y font moins d'un pixel. Les tuiles de 640 px agrandies deux fois font passer S1 de 99 % à 8 %, puis YOLO26s à 6 % ([0041](docs/decisions/0041-tuiles-agrandies-et-seuils-par-camera.md), [0044](docs/decisions/0044-comparaison-des-modeles.md), [0045](docs/decisions/0045-service-sur-yolo26s.md)).
 - **Sept configurations comparées dans MLflow** (comptage, mAP, temps) : RT-DETR-l a le meilleur AP50 avec les tuiles de 1 280 px, mais compte 1,7 fois moins bien. Le mAP ne suffit pas à choisir un modèle de comptage.
+- **Un modèle entraîné à 3 classes (personne, dameuse, motoneige)** remplace YOLO26s sur les webcams quand son fichier de poids est présent (il n'est pas dans ce dépôt). Sur les images de test, il trouve 88 % des personnes au lieu de 83 %, sans que le comptage s'améliore de façon démontrable ; 11 dameuses sur 23 et 3 motoneiges sur 8, avec une seule fausse alerte ([notes](docs/classes-engins.md), [notebook 05](notebooks/05_reglages_et_entrainement.ipynb)).
 - **Sur processeur seul,** un cycle des 3 caméras prend 142 s sur 8 threads, pour un budget de 300 s ([notes_cpu.md](notes_cpu.md)).
 
 ## Lancer le projet depuis un clone vierge
@@ -41,6 +42,12 @@ git clone https://github.com/Hierogifle/place-publique.git
 cd place-publique
 docker compose up            # FlowView sur http://127.0.0.1:5000, puis « Ajouter une caméra »
 ```
+
+**Avec Docker et une carte graphique NVIDIA** (nécessaire pour le direct ; Docker Desktop avec WSL 2 sous Windows, NVIDIA Container Toolkit sous Linux) :
+```bash
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up
+```
+La première fois, l'image se construit sur place (12,4 Go, contre 2,6 Go sans carte graphique). Mesures : [notes_cpu.md](notes_cpu.md#5-dans-docker-avec-une-carte-graphique).
 
 **Sans Docker** (Python 3.11 ou plus ; carte graphique utilisée si PyTorch la voit) :
 ```bash
@@ -65,12 +72,14 @@ python -m app                # http://127.0.0.1:5000 ; les poids sont téléchar
 **Tests :**
 ```bash
 pip install -r requirements.txt -r requirements-dev.txt pytest
-pytest -q                    # 84 tests, sans modèle ni image
+pytest -q                    # 125 tests, sans modèle ni image
 ```
 
 **Ce qui demande les images de référence.** Les images des webcams ne sont pas dans le dépôt (droits, [fiche 0021](docs/decisions/0021-webcams-usage-pedagogique-sans-autorisation.md)) ; la vérité terrain l'est (`data/reference/ground_truth.csv`). Avec les images dans `data/reference/images/` :
 - `python scripts/demo.py` : la démo du palier 2 en une commande (webcam simulée, service, coupure de la source) ; détails dans [docs/palier-2.md](docs/palier-2.md) ;
 - les notebooks `01_baseline`, `02_statistiques` et `03_comparaison_modeles`, qui se rejouent à l'identique.
+
+Les notebooks `04_rectangles_et_metriques` et `05_reglages_et_entrainement` se lisent ici avec leurs résultats ; les rejouer demande aussi les sorties des modèles et des entraînements (`data/reference/baseline/`, hors Git).
 
 ## Comment ça marche
 ```
@@ -99,7 +108,8 @@ Un seul processus Python : Flask et waitress pour le front et l'API, APScheduler
 app/              service : inférence, base SQLite, planification, normale, mode direct, front Flask
 flowview/         comptage, zones, suivi vidéo, évaluation, statistiques, cartes de qualité
 configs/          réglages du détecteur, zones par caméra, vacances scolaires
-notebooks/        01_baseline, 02_statistiques, 03_comparaison_modeles (MLflow)
+notebooks/        01_baseline, 02_statistiques, 03_comparaison_modeles (MLflow),
+                  04_rectangles_et_metriques, 05_reglages_et_entrainement (Optuna)
 scripts/          démo, rejeu d'une webcam, génération des notebooks, banc d'essai processeur
 tests/            tests unitaires (pytest)
 data/reference/   plan de tirage, vérité terrain, manifeste (les images ne sont pas versionnées)

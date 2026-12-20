@@ -20,7 +20,7 @@
         <div class="fig"><small>Dans l'image</small><div class="big" id="people">{{ state.people }}</div></div>
         <div class="fig"><small>Passages {{ live.directions[0] }}</small><div class="mid" id="fwd">{{ state.forward }}</div></div>
         <div class="fig"><small>Passages {{ live.directions[1] }}</small><div class="mid" id="bwd">{{ state.backward }}</div></div>
-        <div class="fig" id="others-fig"{% if not state.classes %} hidden{% endif %}><small>Aussi dans l'image (pointillés)</small><div class="mid" id="others">{% for k, n in (state.classes or {}).items() %}{{ n }} {{ k }}{{ ', ' if not loop.last }}{% endfor %}</div></div>
+        <div class="fig" id="others-fig"{% if not state.classes %} hidden{% endif %}><small>Aussi dans l'image (pointillés)</small><div class="mid" id="others">{{ state.classes | machines }}</div></div>
         {% if live.tour %}<div class="fig"><small>Sur tout le tour, chaque vue une fois</small><div class="mid" id="present">{{ '—' if state.present is none else state.present }}</div></div>{% endif %}
       </div>
       <p class="dayline" style="padding:0 var(--space-5) var(--space-5)"><span id="pace">{% if state.analysed_per_s %}{{ '%.1f' | format(state.analysed_per_s) | replace('.', ',') }} images analysées par seconde{% else %}Démarrage du modèle…{% endif %}</span>
@@ -68,7 +68,7 @@ async function tick() {
     if (r.latency) document.getElementById('lag').textContent = `vidéo montrée avec ${(r.latency.show_lag_ms / 1000).toLocaleString('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2})} s de retard, le temps de l'analyse`;
     const kinds = Object.entries(r.classes || {});
     document.getElementById('others-fig').hidden = !kinds.length;
-    document.getElementById('others').textContent = kinds.map(([k, n]) => `${n} ${k}`).join(', ');
+    document.getElementById('others').textContent = kinds.map(([k, n]) => `${n} ${n === 1 ? k : ({animal: 'animaux', bus: 'bus'}[k] || k + 's')}`).join(', ');
     document.getElementById('err').textContent = r.error || '';
     const motion = document.getElementById('motion');
     if (motion) motion.textContent = r.moving ? 'Caméra en mouvement : passages en pause' : `Caméra immobile${r.view ? ' sur ' + (r.view.name || 'la vue ' + r.view.id) : ''} : passages comptés`;

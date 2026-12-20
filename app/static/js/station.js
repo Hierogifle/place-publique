@@ -29,12 +29,14 @@ const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "
 const STATUS = { alert: "Au-dessus de la normale", below: "En dessous de la normale", ok: "Dans la normale", nd: "Pas de donnée", live: "En direct" };
 const people = n => `${nb(n)} personne${n > 1 ? "s" : ""}`;
 /* the classes other than people, when the model gives some (configs/detector.json): " et 1 dameuse" */
-const othersOf = s => { const o = Object.entries(s.counts || {}).filter(([k, n]) => k !== "personne" && n); return o.length ? ` <small>et ${o.map(([k, n]) => `${nb(n)} ${esc(k)}`).join(", ")}</small>` : ""; };
+const machines = s => Object.entries(s.counts || {}).filter(([k, n]) => k !== "personne" && n)
+  .map(([k, n]) => `${nb(n)} ${esc(n === 1 ? k : { animal: "animaux", bus: "bus" }[k] || k + "s")}`).join(", ");
+const othersOf = s => machines(s) ? ` <small>et ${machines(s)}</small>` : "";
 
 function fillPill(el, s) {
   const st = s.state, live = s.kind === "live";
   el.className = `pill ${st} kind-${s.kind}` + (s.id === current ? " sel" : "");
-  const v = s.uncounted ? "non comptée" : st === "nd" ? "pas de donnée" : live ? `${people(s.tour && s.present != null ? s.present : s.total)}` : s.total === null ? "…" : people(s.total);
+  const v = s.uncounted ? "non comptée" : st === "nd" ? "pas de donnée" : live ? `${people(s.tour && s.present != null ? s.present : s.total)}` : s.total === null ? "…" : people(s.total) + (machines(s) ? ` · ${machines(s)}` : "");
   el.setAttribute("aria-label", `${live ? "Livecam" : "Webcam"} ${s.name} : ${v}${st === "alert" ? ", au-dessus de la normale" : st === "below" ? ", en dessous de la normale" : ""}`);
   el.innerHTML = live ? `<span class="onair">DIRECT</span><b>${esc(s.name)}</b><span>${v}</span>`
                       : `<i class="ph ph-camera" aria-hidden="true"></i><i></i><b>${esc(s.name)}</b><span>${v}</span>`;
@@ -229,7 +231,10 @@ function renderSteer() {
     const where = `<button type="button" data-site="${s.id}">${esc(s.name)}</button>`;
     if (s.state === "alert") items.push([0, "alert", `${where} : <b>${nb(s.total)}</b> personnes, attendu ${nb(s.normal)} (normal jusqu'à ${nb(s.high)}). Trop de monde : prévenir l'accueil, renforcer la remontée.`]);
     else if (s.state === "below") items.push([1, "below", `${where} : <b>${nb(s.total)}</b> personnes, attendu ${nb(s.normal)} (normal à partir de ${nb(s.low)}). Presque personne : la remontée peut être allégée.`]);
-    else if (s.uncounted) { /* shown, never counted: nothing to watch */ }
+    // a machine is worth a look whatever the crowd; the model misses about half of them, so it never says "none"
+    if (s.state !== "nd" && machines(s)) items.push([2, "mach", `${where} : <b>${machines(s)}</b> en vue${s.t ? ` à ${hm(s.t)}` : ""}.`]);
+    if (s.state === "alert" || s.state === "below") continue;
+    if (s.uncounted) { /* shown, never counted: nothing to watch */ }
     else if (s.state === "nd") items.push([2, "nd", `${where} : ${s.error && s.error.startsWith("Image mal assemblée") ? "image mal assemblée, pas comptée" : s.kind === "live" ? (esc(s.error) || "le direct ne tourne pas") : "ne répond pas"}${s.t ? ` (dernière mesure ${hm(s.t)})` : ""}.`]);
   }
   if (H.station) {
@@ -244,7 +249,7 @@ function renderSteer() {
   const noHist = SITES.filter(s => s.kind === "cam" && s.state !== "nd" && s.normal === null);
   if (noHist.length) items.push([5, "info", `Pas encore d'attendu pour ${noHist.map(s => esc(s.name)).join(", ")} : il faut 3 jours comparables déjà mesurés.`]);
   items.sort((a, b) => a[0] - b[0]);
-  const ICON = { alert: "ph-warning", below: "ph-arrow-down", nd: "ph-cloud-fog", time: "ph-clock", peak: "ph-trend-up", info: "ph-info" };
+  const ICON = { alert: "ph-warning", below: "ph-arrow-down", nd: "ph-cloud-fog", mach: "ph-truck", time: "ph-clock", peak: "ph-trend-up", info: "ph-info" };
   document.getElementById("st-alerts").innerHTML = items.length
     ? items.map(([, c, h]) => `<li class="${c}"><i class="ph ${ICON[c]}" aria-hidden="true"></i><p>${h}</p></li>`).join("")
     : `<li class="ok"><i class="ph ph-check-circle" aria-hidden="true"></i><p>Rien à signaler : toutes les caméras répondent et restent dans la normale.</p></li>`;
@@ -490,7 +495,23 @@ function buildScene() {
   document.getElementById("zout").addEventListener("click", () => flyTo(controls.target, Math.min(1700, camera.position.distanceTo(controls.target) * 1.35)));
   document.getElementById("home").addEventListener("click", () => { tween = null; const d = offset0.length(); flyTo(target0, d); });
 
+  // two labels never cover each other: from the nearest to the farthest, one that would touch another gets a longer stem
+  const STEM = 34, GAP = 4;
+  function spreadLabels() {
+    const all = Object.values(zones).map(z => { const b = z.pill.getBoundingClientRect(), stem = z.pill.nextElementSibling;
+      return { stem, l: b.left, r: b.right, h: b.height, foot: b.bottom + stem.offsetHeight }; }).sort((a, b) => b.foot - a.foot);
+    const placed = [];
+    for (const a of all) {
+      let low = a.foot - STEM;
+      for (const b of placed.slice().sort((x, y) => y.low - x.low))
+        if (a.l < b.r + GAP && a.r > b.l - GAP && low > b.low - b.h - GAP && low - a.h < b.low + GAP) low = b.low - b.h - GAP;
+      placed.push({ ...a, low });
+    }
+    for (const a of placed) { const h = `${Math.round(a.foot - a.low)}px`; if (a.stem.style.height !== h) a.stem.style.height = h; }
+  }
+
   const ease = t => 1 - Math.pow(1 - t, 3);
+  let frame = 0;
   renderer.setAnimationLoop(now => {
     if (tween) {
       const k = Math.min(1, (now - tween.t0) / 900), e = ease(k);
@@ -499,6 +520,7 @@ function buildScene() {
     }
     if (!reduced) Object.values(zones).forEach(z => { if (z.halo) { const p = (now % 3200) / 3200; z.halo.scale.setScalar(1 + p * .55); z.halo.material.opacity = .6 * (1 - p); } });
     controls.update(); renderer.render(scene, camera); labels.render(scene, camera);
+    if (frame++ % 6 === 0) spreadLabels();
   });
 
   Object.assign(scene3, { ok: true, flyTo, highlight, zones, center: id => zones[id] && zones[id].center, controls });

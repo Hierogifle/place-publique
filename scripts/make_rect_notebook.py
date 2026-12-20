@@ -31,7 +31,7 @@ passe 2, tuiles 640 ×2) ; séance A (points cliqués à la main) prend d'abord 
 passe 640 ×2 ; un point resté sans rectangle reçoit un rectangle **estimé** (taille médiane de ses 5 voisins les plus
 proches) et marqué comme tel.""",
 
-"S1_SOURCES": """**Ce que ça a donné.** 18 181 rectangles pour 18 181 points : 16 198 viennent de la passe 1 280, 1 837 de la passe
+"S1_SOURCES": """**Ce que ça a donné.** 18 181 rectangles pour 18 181 points (18 173 personnes, dans le tableau, et 8 animaux) : 16 198 viennent de la passe 1 280, 1 837 de la passe
 640 ×2 et 140 sont estimés (moins de 1 %). Six rectangles partiels de la séance B (une moitié de skieur) ont été
 remplacés par le rectangle 640 ×2 qui les couvre.
 
@@ -66,8 +66,8 @@ Deux sortes de désaccord entre le modèle et les points :
 
 Hauteur des personnes, utile pour la suite :""",
 
-"S1_SAMPLE": """**Donc** il faut mesurer la détection *par taille* : la moitié des personnes font moins de 40 px de haut, une
-taille où tout détecteur peine.
+"S1_SAMPLE": """**Donc** il faut mesurer la détection *par taille* : la moitié des personnes font moins de 58 px de haut, et une sur
+trois moins de 40 px, une taille où les détecteurs peinent (mesuré à l'étape 2).
 
 ### Export et contrôle par Romuald
 
@@ -84,8 +84,9 @@ planches `planches/echantillon_01..03.jpg`.""",
 
 "S2_TITLE": """## Étape 2 · Compter et détecter : deux familles de métriques
 
-**Comptage (inchangé, fiche 0026)** : S1 erreur relative médiane, S2 erreur absolue médiane sur les images peu
-fréquentées, S3 biais, S4 erreur sur le total de la journée, S5 erreur médiane hors exploitation. Les seuils de
+**Comptage (inchangé, fiche 0026)** : S1 erreur relative médiane (images à 5 personnes ou plus), S2 erreur absolue
+moyenne (images à moins de 5), S3 biais relatif moyen, S4 erreur relative médiane en affluence haute, S5 détections en
+trop par image hors exploitation. Les seuils de
 confiance sont réglés sur la moitié de réglage, jugés une seule fois sur la moitié test (fiche 0041).
 
 **Détection (nouveau)**, sur les images de jour de la moitié test :
@@ -123,7 +124,8 @@ personnes avec 84 % de précision ; ses rectangles trouvés recouvrent la vérit
 donc gonflé (il se compare à lui-même) et ne sert pas à le choisir. Les autres modèles ne profitent pas de ce biais.""",
 
 "S2_HEIGHT": """**Ce que ça a donné.** Le rappel du service passe d'environ 26 % sous 10 px à 91 % au-dessus de 80 px : les
-oubliés sont surtout les **petites silhouettes lointaines**. Et le rappel bouge peu entre une IoU exigée de 0,1 et de
+oubliés sont surtout les **petites silhouettes lointaines** : moins de 40 px, c'est 32 % des personnes mais 58 % des
+oubliés. Et le rappel bouge peu entre une IoU exigée de 0,1 et de
 0,5 : quand le modèle trouve quelqu'un, il le cadre bien ; il ne le rate pas « de peu ».
 
 **Donc** le levier, c'est de mieux voir les petites personnes (taille et recouvrement des tuiles, puis
@@ -155,16 +157,16 @@ Enregistrement dans MLflow (un *run* par configuration et par vérité, expérie
 
 cells = [
 md(TEXT["INTRO"]),
-code("""import os, sys, json
+code("""import os, sys, json, warnings
+warnings.filterwarnings("ignore", message="IProgress not found")     # its text shows a path of this computer
 from pathlib import Path
 if Path.cwd().name == "notebooks":
     os.chdir("..")
 sys.path.insert(0, str(Path.cwd()))
 os.environ["MLFLOW_DISABLE_AGENT_HINT"] = "1"
-from collections import Counter
 import numpy as np, pandas as pd
 import matplotlib.pyplot as plt
-from flowview import evaluate as ev, boxes as bx, detmetrics as dm, rect_study as rs
+from flowview import boxes as bx, rect_study as rs
 
 pd.set_option("display.precision", 3)
 INK, MUTED, GRID = "#2a2420", "#6b625a", "#e3ded5"
@@ -205,7 +207,7 @@ fig, ax = plt.subplots(figsize=(7, 2.8))
 ax.hist(np.log10(h.clip(lower=2)), bins=50, color="#1f4e79")
 ax.set_xticks(np.log10([5, 10, 20, 40, 80, 160])); ax.set_xticklabels([5, 10, 20, 40, 80, 160])
 ax.set_xlabel("hauteur du rectangle (px, échelle log)"); ax.set_ylabel("personnes")
-ax.set_title("La plupart des skieurs font moins de 40 px de haut")
+ax.set_title("Une personne sur trois fait moins de 40 px de haut")
 plt.show()
 h.describe(percentiles=[.1, .25, .5, .75, .9]).to_frame("hauteur (px)").T"""),
 md(TEXT["S1_SAMPLE"]),
@@ -240,8 +242,9 @@ for n in res:
     axes[1].plot(list(ri), list(ri.values()), marker="o", color=COLOR[n])
 axes[0].set_title("Rappel selon la hauteur de la personne"); axes[0].set_ylabel("rappel")
 axes[1].set_title("Rappel selon l'exigence d'IoU"); axes[1].set_xlabel("seuil d'IoU pour être « trouvé »")
-axes[0].legend(fontsize=8, loc="lower right")
-plt.tight_layout(); plt.show()
+plt.tight_layout()
+fig.legend(*axes[0].get_legend_handles_labels(), fontsize=8, ncol=4, loc="upper center", bbox_to_anchor=(.5, 0))
+plt.show()
 pd.DataFrame({SHORT[n]: {r["hauteur"]: r["rappel"] for r in res[n]["det"]["par hauteur"]} for n in res}).T"""),
 md(TEXT["S2_HEIGHT"]),
 code("""fig, ax = plt.subplots(figsize=(6.5, 4))
@@ -263,9 +266,14 @@ pd.DataFrame({SHORT[n]: {"seuils tenus (officielle)": tab.loc[n, "seuils tenus"]
                          "mAP50 (complétée)": taba.loc[n, "mAP50"], "mAP50-95 (complétée)": taba.loc[n, "mAP50-95"]}
               for n in res}).T"""),
 md(TEXT["S2_SENS"]),
-code("""ids = rs.log_runs(res, step="2", tags={"notebook": "04", "vérité": "officielle"})
-ids_a = rs.log_runs(resa, step="2", tags={"notebook": "04", "vérité": "complétée par la revue (sensibilité)"})
-print(f"{len(ids) + len(ids_a)} runs dans l'expérience MLflow « {rs.EXPERIMENT} » (mlflow ui --backend-store-uri sqlite:///mlflow.db)")"""),
+code("""import mlflow
+mlflow.set_tracking_uri("sqlite:///mlflow.db")
+exp = mlflow.set_experiment(rs.EXPERIMENT)
+logged = lambda: mlflow.search_runs([exp.experiment_id], "tags.notebook = '04'")
+if logged().empty:                        # never twice for the same results
+    rs.log_runs(res, step="2", tags={"notebook": "04", "vérité": "officielle"})
+    rs.log_runs(resa, step="2", tags={"notebook": "04", "vérité": "complétée par la revue (sensibilité)"})
+print(f"{len(logged())} runs dans l'expérience MLflow « {rs.EXPERIMENT} » (mlflow ui --backend-store-uri sqlite:///mlflow.db)")"""),
 md(TEXT["CONCLUSION"]),
 ]
 nb = nbf.v4.new_notebook(cells=cells, metadata={"kernelspec": {"name": "python3", "display_name": "Python 3"}})

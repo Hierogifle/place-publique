@@ -1,4 +1,5 @@
-# FlowView service (step 2): front, inference API and scheduler in one process, CPU only.
+# FlowView service (step 2): front, inference API and scheduler in one process, CPU only by default.
+# With an NVIDIA card: docker-compose.gpu.yml (same image, the CUDA build of PyTorch).
 # Build: docker build -t flowview .      Run: docker compose up      (see docs/palier-2.md)
 # The service has no account system: publish the port on 127.0.0.1 only (docker run -p 127.0.0.1:5000:5000),
 # as docker-compose.yml does, or set FLOWVIEW_PASSWORD before exposing it on a network.
@@ -14,8 +15,9 @@ WORKDIR /srv
 RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
-# CPU build of PyTorch: about 10 times smaller than the default CUDA build
-RUN pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+# CPU build of PyTorch: about 10 times smaller than the CUDA build (cu128, set by docker-compose.gpu.yml)
+ARG TORCH_BUILD=cpu
+RUN pip install torch torchvision --index-url https://download.pytorch.org/whl/${TORCH_BUILD}
 COPY requirements.txt requirements-ml.txt ./
 RUN pip install -r requirements.txt ultralytics scipy
 

@@ -1,0 +1,11 @@
+# FlowView in Docker with an NVIDIA graphics card, on top of docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up
+# Needs an NVIDIA driver, and Docker Desktop (WSL 2) on Windows or the NVIDIA Container Toolkit on Linux.
+# Only the PyTorch build changes. The image is built here and never published: it weighs several GB more.
+services:
+  flowview:
+    build:
+      args:
+        TORCH_BUILD: cu128             # CUDA 12.8: the first one that knows the RTX 50 cards
+    image: flowview:gpu
+    gpus: all

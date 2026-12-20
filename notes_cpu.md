@@ -2,7 +2,7 @@
 
 *Version 2 · 2026-12-15 · mesures : `scripts/cpu_benchmark.py` et `python -m flowview.compare timing cpu`, détail dans `notebooks/03_comparaison_modeles.ipynb` (fiche 0044). Le service compte avec YOLO26s depuis la fiche 0045.*
 
-FlowView est fait pour tourner **sur un processeur seul** : c'est le cas dans le conteneur Docker, et c'est ce que demande le guide du projet (PyTorch en version CPU, modèle léger). La carte graphique ne sert qu'à aller plus vite pendant le développement et les évaluations.
+FlowView est fait pour tourner **sur un processeur seul** : c'est le cas dans l'image Docker par défaut, et c'est ce que demande le guide du projet (PyTorch en version CPU, modèle léger). La carte graphique sert au direct (§ 5), au développement et aux évaluations.
 
 ## 1. Installer et lancer sans GPU
 
@@ -10,7 +10,7 @@ FlowView est fait pour tourner **sur un processeur seul** : c'est le cas dans le
 ```bash
 docker compose up          # FlowView sur http://127.0.0.1:5000
 ```
-- L'image pèse **2,64 Go** (mesuré avec YOLO26s ; 2,62 Go avec YOLO26n). Le PyTorch par défaut embarque en plus les bibliothèques CUDA, soit plusieurs Go inutiles sans carte graphique et une CI plus lente (🔎 taille de cette variante non mesurée ici).
+- L'image pèse **2,64 Go** (mesuré avec YOLO26s ; 2,62 Go avec YOLO26n). Le PyTorch par défaut embarque en plus les bibliothèques CUDA, soit plusieurs Go inutiles sans carte graphique et une CI plus lente (image de 12,4 Go, voir § 5).
 - Les poids `yolo26s.pt` (20 Mo) sont téléchargés une fois, à la construction de l'image, depuis la publication officielle d'Ultralytics.
 - **Vérifié dans le conteneur ✅ :** PyTorch n'y voit pas de CUDA, et une image de Grizzly y est comptée en 30 s (88 personnes, le même total que sur l'hôte).
 
@@ -106,3 +106,24 @@ python scripts/cpu_benchmark.py --weights models/yolo26n.pt 8 4    # un autre mo
 python -m flowview.compare timing cpu                              # toutes les configurations du notebook 03
 ```
 Les résultats vont dans `data/reference/baseline/` (hors de Git). Il faut les images du jeu de référence, qui ne sont pas dans le dépôt (fiche 0021).
+
+## 5. Dans Docker avec une carte graphique
+
+Le processeur suffit pour les relevés toutes les 5 minutes, pas pour le direct. Avec une carte NVIDIA :
+```bash
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up
+```
+`docker-compose.gpu.yml` construit la même image avec PyTorch pour CUDA 12.8 et donne la carte au conteneur. Il faut Docker Desktop avec WSL 2 (Windows) ou le NVIDIA Container Toolkit (Linux). L'image n'est pas publiée : elle pèse 12,4 Go, contre 2,62 Go.
+
+**Mesuré le 19/12/2026 dans le même conteneur ✅** (RTX 5060 Laptop, Core i7-13620H, rien d'autre sur la carte, YOLO26s, les 6 images du § 2)
+
+| | Processeur | Carte graphique | Gain |
+|---|---:|---:|---:|
+| Arcabulle, une mesure | 79 s | 6,4 s | 12 fois |
+| Grizzly | 27 s | 2,2 s | 12 fois |
+| Mont-Blanc | 33 s | 2,7 s | 12 fois |
+| Direct, une image 1080p | 434 ms | 32 ms | 14 fois |
+
+- **Le nombre de personnes est le même** sur les 6 images, avec ou sans carte.
+- **Le service complet, vu à l'écran :** 21 images analysées par seconde et 0,1 s de retard, avec une seule vidéo (un fichier de 60 images à 25 images par seconde, rejoué en boucle). Plusieurs directs à la fois : 🔎 non mesuré dans Docker.
+- **Si un autre calcul occupe la carte** (un entraînement par exemple), le direct est tombé à 2,7 images par seconde et 2,7 s de retard : ne rien lancer d'autre pendant une démo.
