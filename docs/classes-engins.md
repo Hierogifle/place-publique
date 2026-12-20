@@ -93,7 +93,7 @@ Les mêmes 109 images pour les deux modèles, seuils du nouveau choisis sur les 
 - L'erreur moyenne monte avec l'annotation officielle et baisse avec l'annotation complétée des personnes oubliées. Le nouveau modèle compte un peu trop (+6,8 par image) là où l'ancien comptait un peu trop peu (−2,5).
 
 ## Dans le service ✅
-- **Réglages :** bloc `trained` de `configs/detector.json`, utilisé seulement si `models/yolo26s-flowview.pt` est sur la machine (hors Git). Sans ce fichier, le service tourne avec le modèle d'origine, comme avant.
+- **Réglages :** bloc `trained` de `configs/detector.json`, utilisé seulement si `models/yolo26s-flowview.pt` est sur la machine (hors Git). Sans ce fichier, le service tourne avec le modèle d'origine, comme avant. Dans Docker, le dossier `models/` de la machine est lu en lecture seule (`docker-compose.yml`) : même règle, et le fichier n'entre pas dans l'image.
 - **Les engins sont cherchés dans toute l'image**, pas seulement dans les zones de comptage, et montrés sur la maquette 3D, dans « À regarder maintenant », sur les vignettes et la fiche de la caméra.
 - **Le nouveau modèle a oublié les autres classes de COCO** (vérifié sur une photo de bus). Voitures, bus et animaux restent demandés au modèle d'origine, pour les seules caméras qui les comptent.
 - **Livecams : toujours le modèle d'origine**, le nouveau n'a pas été mesuré sur la vidéo.

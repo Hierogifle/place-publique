@@ -20,7 +20,8 @@ mlruns/
 mlartifacts/
 *.pt
 *.onnx
-models/
+models/*
+!models/.gitkeep
 
 # Python
 __pycache__/

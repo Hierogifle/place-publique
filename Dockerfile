@@ -28,6 +28,9 @@ COPY scripts/replay.py scripts/replay.py
 
 # The detector weights (YOLO26s, ADR 0045) are fetched once, at build time, from the official Ultralytics release
 RUN mkdir -p models && python -c "from ultralytics import YOLO; YOLO('models/yolo26s.pt')"
+# Our own 3-class weights are never in the image: docker-compose.yml mounts the machine's models/ folder on /models.
+# Without the file the link leads nowhere, and the service runs on the weights above (settings() in app/inference.py).
+RUN ln -s /models/yolo26s-flowview.pt models/yolo26s-flowview.pt
 
 RUN useradd --create-home flowview && mkdir -p /data && chown flowview /data
 USER flowview
