@@ -58,7 +58,7 @@ git push
 2. La CI tourne ; l'autre relit et commente.
 3. Quand c'est vert et relu : **Merge**. **On ne supprime pas** sa branche personnelle.
 4. Après chaque fusion dans `dev`, chacun récupère `dev` sur sa branche (`git merge origin/dev`) pour ne pas trop s'en éloigner.
-5. En fin de palier : une PR **`dev` → `main`**. Elle déclenche le déploiement.
+5. Le passage **`dev` → `main`** est automatique : dès que la CI est verte sur `dev`, la PR s'ouvre, se fusionne et l'image Docker est publiée (`.github/workflows/promote.yml`).
 
 ## Les messages de commit
 `type: ce que fait le commit`, au présent, en français :
