@@ -10,6 +10,7 @@ services:
       - "127.0.0.1:5000:5000"          # reachable from this machine only
     volumes:
       - flowview-data:/data
+      - ./models:/models:ro            # our own model if models/yolo26s-flowview.pt is there (out of Git), else YOLO26s
     environment:
       # 1 only for the demo: lets the service fetch the replay container, which has a private address
       FLOWVIEW_ALLOW_LOCAL: "${FLOWVIEW_ALLOW_LOCAL:-0}"
