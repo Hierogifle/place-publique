@@ -2,7 +2,11 @@
 
 Sources are set by whoever runs the service, never by a web form:
 - FLOWVIEW_LIVECAMS: the station's livecams to follow, by key ("vagere,arc-2000" by default when the service runs).
-  They are broadcast on YouTube; yt-dlp turns the video id into the stream address OpenCV reads (ADR 0054).
+  They are broadcast on YouTube. Since 18/12/2026 YouTube refuses to give their stream address to the service ("Sign
+  in to confirm you're not a bot"), so by default (FLOWVIEW_LIVECAM_INPUT=onglet) the service never asks YouTube: the
+  operator's browser plays the live, as any viewer does, and the live page sends the frames of the tab the operator
+  shares (TabFeed). FLOWVIEW_LIVECAM_INPUT=serveur goes back to yt-dlp turning the video id into the stream address
+  OpenCV reads (ADR 0054).
 - FLOWVIEW_VIDEO: one more source, a video file (replayed in a loop at its own speed) or a stream address OpenCV can
   read (RTSP, HLS). FLOWVIEW_LINE places its counting line, as fractions of width and height ("x0,y0,x1,y1").
 
@@ -68,6 +72,10 @@ LAG_EASE_S = 0.03      # the delay grows at once, shrinks by at most this each s
 HOLD_S = 0.15          # a frame whose next analysis is under way waits for it at most this long past its time
 LATE_S = 3             # the reader this late on the video's clock (a stall): it starts its clock again
 THUMB_S = 3            # a small still of the livecam for the camera list, this often
+INPUT_ENV = "FLOWVIEW_LIVECAM_INPUT"   # 'onglet' (default): frames from the operator's tab; 'serveur': yt-dlp
+TAB_MAX_BYTES = 4 * 1024 * 1024        # one frame sent by the page, JPEG: a 1920 px frame is about 300 kB
+TAB_FPS = 12           # frames a second the page sends (live.html): what the detector analyses while watched
+TAB_SHARING_S = 3      # a frame received within this many seconds: the tab is being shared
 
 
 def parse_line(text: str | None) -> tuple[float, float, float, float]:
@@ -88,6 +96,85 @@ def resolve(source: str) -> str:
     opts = {"quiet": True, "no_warnings": True, "format": "best[height<=1080]", "noplaylist": True}
     with yt_dlp.YoutubeDL(opts) as ydl:
         return ydl.extract_info(f"https://www.youtube.com/watch?v={vid}", download=False)["url"]
+
+
+def tab_input() -> bool:
+    """Whether the livecams come from the operator's shared tab (default) rather than from yt-dlp."""
+    mode = os.environ.get(INPUT_ENV, "onglet").strip().lower() or "onglet"
+    if mode not in ("onglet", "serveur"):
+        raise ValueError(f"{INPUT_ENV}: 'onglet' (the browser's tab, by default) or 'serveur' (yt-dlp)")
+    return mode == "onglet"
+
+
+class TabFeed:
+    """The frames of a livecam played in the operator's browser: the live page sends each one (JPEG) as the tab it
+    shares plays. Read like an OpenCV capture by Live: read() gives each new frame once and ends the pass when none
+    came for STALL_S or the page said the sharing stopped; the next frame received starts a new pass. Frames are
+    decoded in memory and never written (conformite.md)."""
+
+    def __init__(self):
+        self.cond = threading.Condition()
+        self.frame = None
+        self.no = self.read_no = 0
+        self.ended = True                                  # nothing shared yet
+        self.times: deque = deque(maxlen=60)               # when the last frames came, for their pace
+        self.last = 0.0
+
+    def push(self, jpeg: bytes) -> bool:
+        """A frame from the page. False if it is not an image."""
+        import cv2
+        import numpy as np
+        frame = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+        if frame is None:
+            return False
+        with self.cond:
+            if self.ended:                                 # a new pass: the pace is measured again
+                self.ended = False
+                self.times.clear()
+            self.frame, self.no, self.last = frame, self.no + 1, time.perf_counter()
+            self.times.append(self.last)
+            self.cond.notify_all()
+        return True
+
+    def end(self) -> None:
+        """The page stopped sharing: the pass ends now rather than after STALL_S."""
+        with self.cond:
+            self.ended = True
+            self.cond.notify_all()
+
+    def sharing(self) -> bool:
+        return not self.ended and time.perf_counter() - self.last < TAB_SHARING_S
+
+    def wait_ready(self, timeout: float) -> bool:
+        """True once a pass has started (a frame came and was not read yet)."""
+        with self.cond:
+            return self.cond.wait_for(lambda: not self.ended and self.no > self.read_no, timeout)
+
+    # -- what Live reads, as from cv2.VideoCapture ----------------------------------------------------------------
+    def isOpened(self) -> bool:
+        return True
+
+    def read(self):
+        with self.cond:
+            self.cond.wait_for(lambda: self.no > self.read_no or self.ended, STALL_S)
+            if self.ended or self.no <= self.read_no:
+                self.ended = True
+                return False, None
+            self.read_no = self.no
+            return True, self.frame
+
+    def get(self, prop) -> float:
+        import cv2
+        with self.cond:
+            if prop == cv2.CAP_PROP_FPS:
+                span = self.times[-1] - self.times[0] if len(self.times) > 5 else 0
+                return (len(self.times) - 1) / span if span > 0 else float(TAB_FPS)
+            if self.frame is not None and prop in (cv2.CAP_PROP_FRAME_WIDTH, cv2.CAP_PROP_FRAME_HEIGHT):
+                return float(self.frame.shape[1] if prop == cv2.CAP_PROP_FRAME_WIDTH else self.frame.shape[0])
+        return 0.0                                          # no time stamps: frames are read as they come
+
+    def release(self) -> None:
+        pass
 
 
 def from_env(scheduled: bool) -> list[dict]:
@@ -193,6 +280,11 @@ class Live:
             x0, y0, x1, y1 = self.line
             self.directions = LineCounter((x0, y0), (x1, y1)).directions()
         self.is_file = bool(self.source and "://" not in self.source and not self.source.startswith("youtube:"))
+        # a YouTube livecam: its video id, for the player the operator's browser plays; and, by default, the frames
+        # of the tab the operator shares instead of the stream address YouTube refuses to the service
+        self.youtube = self.source.removeprefix("youtube:") if self.source and self.source.startswith("youtube:") \
+            else None
+        self.tab = TabFeed() if self.youtube and tab_input() else None
         self.loop = self.is_file if loop is None else loop
         self.lock = threading.Lock()
         self.jpeg: bytes | None = None                                 # the last frame sent to the page
@@ -256,11 +348,15 @@ class Live:
 
     def stop(self) -> None:
         self._stop.set()
+        if self.tab is not None:
+            self.tab.end()
 
     def snapshot(self) -> dict:
         with self.lock:
             out = dict(self.state)
         out["latency"] = self.latency()
+        out["input"] = "onglet" if self.tab is not None else "serveur"
+        out["sharing"] = self.tab is not None and self.tab.sharing()
         return out
 
     def _read_time(self, no: int) -> float | None:
@@ -299,6 +395,9 @@ class Live:
         import cv2
         wait, counter = self.retry_s, None
         try:
+            if self.tab is not None:
+                self._run_tab()
+                return
             while not self._stop.is_set():
                 try:
                     cap = cv2.VideoCapture(resolve(self.source))
@@ -333,6 +432,21 @@ class Live:
             self._save()
             with self.lock:
                 self.state["running"] = False
+
+    def _run_tab(self) -> None:
+        """The livecam from the operator's shared tab: each sharing is one pass; between two, the counts wait. The
+        totals carry over from one sharing to the next, as across a reconnection."""
+        counter = None
+        while not self._stop.is_set():
+            if not self.tab.wait_ready(1.0):
+                continue
+            try:
+                counter = self._analyse(self.tab, counter)
+            except Exception as e:  # noqa: BLE001 - the live page shows the error instead of a frozen picture
+                with self.lock:
+                    self.state["error"] = "Arrêt du direct : les images de l'onglet n'ont pas pu être analysées."
+                print(f"live {self.key} stopped: {type(e).__name__}", flush=True)
+                return
 
     @property
     def watched(self) -> bool:

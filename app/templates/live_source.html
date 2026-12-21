@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Source · {{ live.name }} · FlowView</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  iframe { display: block; width: 100vw; height: 100vh; border: 0; }
+</style>
+</head>
+<body>
+{# The livecam's YouTube player alone, filling the window: the tab the operator shares from the live page. The browser
+   plays it as on lesarcs.com; the service never asks YouTube for the stream. Muted, without controls, so that the
+   frames shared show the camera only. www.youtube.com, not youtube-nocookie: since 18/12/2026 YouTube asks this
+   machine's viewers to sign in ("confirmez que vous n'êtes pas un robot"), and the player must see the operator's
+   own YouTube session. #}
+<iframe src="https://www.youtube.com/embed/{{ live.youtube }}?autoplay=1&amp;mute=1&amp;controls=0&amp;rel=0&amp;playsinline=1"
+        title="Livecam {{ live.name }}, direct de la station"
+        allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+        referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+</body>
+</html>

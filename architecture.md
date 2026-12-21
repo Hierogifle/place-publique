@@ -17,7 +17,7 @@ flowchart LR
     L["Mode direct<br/>suivi + ligne de comptage,<br/>suit la caméra qui tourne,<br/>un chiffre par vue,<br/>son propre modèle"] -->|"totaux par minute,<br/>arrêts par vue"| DB
     L -->|"image analysée, en mémoire"| F
   end
-  Y["Livecams Vagère et Arc 2000<br/>YouTube, lues par yt-dlp<br/>FLOWVIEW_LIVECAMS"] --> L
+  Y["Livecams Vagère, Arc 2000, Varet<br/>YouTube, lues par le navigateur<br/>de l'exploitant (onglet partagé)<br/>FLOWVIEW_LIVECAMS"] -->|"images de l'onglet,<br/>en mémoire"| L
   V["Vidéo ou flux RTSP<br/>FLOWVIEW_VIDEO"] --> L
   U["Exploitant<br/>navigateur"] -->|"127.0.0.1:5000<br/>mot de passe si exposé"| F
 ```
