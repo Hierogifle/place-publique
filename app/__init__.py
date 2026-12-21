@@ -26,7 +26,7 @@ from PIL import Image
 
 from app import db
 from app.inference import CLASSES, Detector, annotate, count
-from app.live import Live, from_env
+from app.live import TAB_FPS, TAB_MAX_BYTES, Live, from_env
 from app.service import (
     ALLOW_LOCAL,
     LOCAL_TZ,
@@ -254,7 +254,7 @@ def create_app(config: dict | None = None) -> Flask:
         live = pick(key)
         live.start()
         return render_template("live.html", live=live, lives=[lv for lv in lives if lv.configured],
-                               now=datetime.now(LOCAL_TZ), state=live.snapshot(),
+                               now=datetime.now(LOCAL_TZ), state=live.snapshot(), tab_fps=TAB_FPS,
                                minutes=db.live_minutes(con, live.store) if live.configured else [])
 
     @app.get("/live/stream", defaults={"key": None})
@@ -267,6 +267,36 @@ def create_app(config: dict | None = None) -> Flask:
         if not live.open_stream():
             return Response("Trop de spectateurs en même temps ; les chiffres restent à jour sur la page.", 503)
         return Response(live.frames(), mimetype="multipart/x-mixed-replace; boundary=frame")
+
+    @app.get("/live/<key>/source")
+    def live_source(key):
+        """The YouTube player of a livecam alone, full window, for the operator to share as a tab."""
+        live = pick(key)
+        if live.youtube is None:
+            abort(404)
+        return render_template("live_source.html", live=live)
+
+    @app.post("/live/<key>/frame")
+    def live_frame(key):
+        """One frame of the shared tab (JPEG), sent by the live page as the player plays. Analysed, never written."""
+        live = pick(key)
+        if live.tab is None:
+            abort(404)
+        if not request.content_length or request.content_length > TAB_MAX_BYTES:
+            abort(413)
+        live.start()
+        if not live.tab.push(request.get_data(cache=False)):
+            abort(400)
+        return Response(status=204)
+
+    @app.post("/live/<key>/frame/end")
+    def live_frame_end(key):
+        """The page stopped sharing the tab."""
+        live = pick(key)
+        if live.tab is None:
+            abort(404)
+        live.tab.end()
+        return Response(status=204)
 
     @app.get("/live/<key>/still.jpg")
     def live_still(key):

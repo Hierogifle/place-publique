@@ -14,6 +14,18 @@
       </nav>
       {% endif %}
       {% if live.configured %}
+      {% if live.tab %}
+      <div class="tabshare" id="tabshare">
+        <p>Le direct est lu par votre navigateur, comme sur le site des Arcs. Ouvrez-le, puis partagez son onglet : le modèle analyse les images partagées.</p>
+        <div class="tabshare-do">
+          <button type="button" class="btn" id="tab-open">Ouvrir le direct</button>
+          <button type="button" class="btn on" id="tab-share">Partager son onglet</button>
+          <button type="button" class="btn" id="tab-stop" hidden>Arrêter le partage</button>
+          <span id="tab-state" class="dayline" role="status">{{ 'Onglet partagé : analyse en cours.' if state.sharing else 'Aucun onglet partagé : rien n\'est compté pour l\'instant.' }}</span>
+        </div>
+        <video id="tab-video" muted playsinline aria-hidden="true"></video>
+      </div>
+      {% endif %}
       <figure class="shot" style="margin-top:0"><div id="live-view"></div></figure>
       <script>document.addEventListener('DOMContentLoaded', () => FlowViewer.attach(document.getElementById('live-view'), {src: {{ url_for('live_stream', key=live.key) | tojson }}, overlay: false, alt: 'Vidéo analysée en direct : personnes encadrées, couleur selon la certitude du modèle'}));</script>
       <div class="facts">
@@ -87,4 +99,83 @@ async function tick() {
 }
 setInterval(tick, 1000);
 </script>
+{% if live.configured and live.tab %}
+<style>
+  .tabshare { padding: 0 var(--space-5) var(--space-4); }
+  .tabshare p { margin: 0 0 var(--space-3); max-width: 75ch; }
+  .tabshare-do { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+  .tabshare-do [hidden] { display: none; }     /* .btn sets a display of its own */
+  #tab-video { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+</style>
+<script>
+/* The livecam from the operator's tab: the source page plays the YouTube live; once its tab is shared, each frame is
+   sent to the service, TAB_FPS a second, the next one when the last one is received. */
+(() => {
+  const SOURCE = {{ url_for('live_source', key=live.key) | tojson }};
+  const FRAME = {{ url_for('live_frame', key=live.key) | tojson }};
+  const END = {{ url_for('live_frame_end', key=live.key) | tojson }};
+  const FPS = {{ tab_fps }}, MAX_W = 1920;
+  const $ = id => document.getElementById(id);
+  const video = $('tab-video'), canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+  let stream = null;
+  const say = text => { $('tab-state').textContent = text; };
+  const shown = on => { $('tab-share').hidden = on; $('tab-stop').hidden = !on; };
+
+  $('tab-open').addEventListener('click', () => {
+    window.open(SOURCE, 'flowview-source-{{ live.key }}', 'popup,width=1280,height=720');
+    say('Direct ouvert dans une autre fenêtre. Partagez maintenant son onglet, « Source · {{ live.name }} ».');
+  });
+
+  async function send() {
+    while (stream) {
+      const t0 = performance.now();
+      if (video.videoWidth) {
+        // the player keeps the livecam's 16:9 in a window of any shape: the black bars around it are cut off
+        const vw = video.videoWidth, vh = video.videoHeight;
+        const sw = Math.min(vw, Math.round(vh * 16 / 9)), sh = Math.min(vh, Math.round(vw * 9 / 16));
+        const k = Math.min(1, MAX_W / sw);
+        canvas.width = Math.round(sw * k);
+        canvas.height = Math.round(sh * k);
+        ctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.85));
+        try {
+          const r = await fetch(FRAME, {method: 'POST', body: blob, headers: {'Content-Type': 'image/jpeg'}});
+          if (!r.ok) say(`Le service refuse les images (${r.status}).`);
+        } catch (e) { say('Le service ne répond pas : nouvel essai.'); }
+      }
+      const wait = 1000 / FPS - (performance.now() - t0);
+      if (wait > 0) await new Promise(done => setTimeout(done, wait));
+    }
+  }
+
+  function stop() {
+    if (!stream) return;
+    stream.getTracks().forEach(t => t.stop());
+    stream = null;
+    video.srcObject = null;
+    fetch(END, {method: 'POST', keepalive: true}).catch(() => {});
+    shown(false);
+    say('Partage arrêté : rien n\'est compté pour l\'instant.');
+  }
+
+  $('tab-share').addEventListener('click', async () => {
+    if (!navigator.mediaDevices?.getDisplayMedia) { say('Ce navigateur ne sait pas partager un onglet : utilisez Chrome ou Edge.'); return; }
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({
+        video: {frameRate: {ideal: FPS, max: 30}, width: {max: MAX_W}},
+        audio: false, preferCurrentTab: false, selfBrowserSurface: 'exclude', surfaceSwitching: 'include',
+        monitorTypeSurfaces: 'exclude'});
+    } catch (e) { say('Partage annulé.'); return; }
+    stream.getVideoTracks()[0].addEventListener('ended', stop);   // « Arrêter le partage » of the browser
+    video.srcObject = stream;
+    await video.play();
+    shown(true);
+    say('Onglet partagé : analyse en cours.');
+    send();
+  });
+  $('tab-stop').addEventListener('click', stop);
+  window.addEventListener('pagehide', stop);
+})();
+</script>
+{% endif %}
 {% endblock %}
